@@ -28,7 +28,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class JdbcTaskEventBus implements TaskEventBus {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
-    private final Map<String, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
+    private record StreamKey(String tenantId, String contextId) {}
+
+    private final Map<StreamKey, CopyOnWriteArrayList<SseEmitter>> subscribers = new ConcurrentHashMap<>();
 
     public JdbcTaskEventBus(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
@@ -68,7 +70,7 @@ public class JdbcTaskEventBus implements TaskEventBus {
                 """,
                 event.tenantId(), event.taskId(), serialize(persisted), Timestamp.from(Instant.now())
         );
-        subscribers.getOrDefault(event.contextId(), new CopyOnWriteArrayList<>())
+        subscribers.getOrDefault(new StreamKey(event.tenantId(), event.contextId()), new CopyOnWriteArrayList<>())
                 .removeIf(emitter -> !send(emitter, persisted));
         return persisted;
     }
@@ -82,7 +84,7 @@ public class JdbcTaskEventBus implements TaskEventBus {
     public SseEmitter subscribe(String tenantId, String contextId, long afterOffset) {
         SseEmitter emitter = new SseEmitter(0L);
         CopyOnWriteArrayList<SseEmitter> contextSubscribers =
-                subscribers.computeIfAbsent(contextId, ignored -> new CopyOnWriteArrayList<>());
+                subscribers.computeIfAbsent(new StreamKey(tenantId, contextId), ignored -> new CopyOnWriteArrayList<>());
         contextSubscribers.add(emitter);
         emitter.onCompletion(() -> contextSubscribers.remove(emitter));
         emitter.onTimeout(() -> contextSubscribers.remove(emitter));
