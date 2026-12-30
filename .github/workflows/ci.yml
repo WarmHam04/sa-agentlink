@@ -21,3 +21,7 @@ jobs:
           cache: maven
       - name: Verify
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Exercise the packaged server without model credentials
+        run: |
+          python3 -m unittest discover -s demo
+          python3 demo/run.py

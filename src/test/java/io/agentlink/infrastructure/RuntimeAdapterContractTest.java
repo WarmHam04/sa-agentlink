@@ -81,8 +81,16 @@ class RuntimeAdapterContractTest {
         claude.onJsonEvent(objectMapper.readTree("""
                 {"type":"result","result":"claude result"}
                 """), claudeText, ignored -> { });
-        agy.onTextLine("line one", agyText, ignored -> { });
-        agy.onTextLine("line two", agyText, ignored -> { });
+        agy.onJsonEvent(objectMapper.readTree("""
+                {"event":"step_update","step_update":{"text":"private"}}
+                """), agyText, event -> assertThat(event.message()).isEmpty());
+        assertThat(agyText.get()).isEmpty();
+        agy.onJsonEvent(objectMapper.readTree("""
+                {"event":"result","result":{"status":"SUCCESS","response":"line one\\nline two"}}
+                """), agyText, ignored -> { });
+        assertThatThrownBy(() -> agy.onJsonEvent(objectMapper.readTree("""
+                {"event":"result","result":{"status":"ERROR","response":"bad"}}
+                """), agyText, ignored -> { })).isInstanceOf(AgentProcessException.class);
 
         assertThat(geminiText.get()).isEqualTo("first second");
         assertThat(claudeText.get()).isEqualTo("claude result");

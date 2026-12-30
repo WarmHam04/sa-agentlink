@@ -11,9 +11,29 @@ SA-AgentLink lets independently deployed or locally installed agents collaborate
 The project deliberately separates two layers:
 
 - **A2A semantic layer** — AgentCard, Skill, Task, Artifact, Context, state transitions, and event ordering.
-- **Runtime adapter layer** — translates those semantics into Codex JSONL, Gemini stream-json, Claude Code stream-json, Antigravity text mode, or remote A2A HTTP.
+- **Runtime adapter layer** — translates those semantics into Codex JSONL, Gemini stream-json, Claude Code stream-json, Antigravity stream-json, or remote A2A HTTP.
 
 This prevents orchestration logic from depending on one vendor's session format or CLI flags.
+
+## Run Codex and Antigravity together
+
+[中文演示与验收说明](demo/README.md) · [Download the standalone replay](https://raw.githubusercontent.com/WarmHam04/sa-agentlink/main/demo/replay.html) · [Workflow JSON](examples/codex-antigravity.json)
+
+A synthetic release gate exercises two real CLI runtimes. Codex selects the active production policy, Antigravity aggregates two test batches, and a separate Codex invocation consumes both artifacts. The final task receives no threshold or pass counts in its own instruction.
+
+![Recorded workflow with two overlapping branches and a dependent release decision](demo/preview.png)
+
+The recorded run produced **HOLD** (93 of 100 passed, minimum 95%). The two branches finished at 9.138 s and 10.565 s. The decision started at 10.566 s and completed at 19.523 s. The client received 34 workflow events across one deliberate reconnect. This measures one execution, excluding planning and startup.
+
+```sh
+# JDK 21, Maven 3.8+, Python 3.9+. No model account needed for the first command.
+sh demo/launch.sh
+# Opt in to authenticated model calls. These consume provider quota.
+sh demo/launch.sh --live
+sh demo/launch.sh --live --plan
+```
+
+The optional Codex planner proposes dependency edges for three approved steps. The client rejects unexpected nodes or dependencies. Live mode pins the two providers and disables demo agents. It checks duplicate submissions, individual task and artifact IDs, SSE replay, both upstream answers and the final decision. Find the sanitized trace in `target/live.json`. To view the recorded trace without running any code against a model, open `demo/replay.html` locally.
 
 ## Why this is different from sub-agents inside one coding tool
 
@@ -51,7 +71,7 @@ Agents exchange Messages, task status, and Artifacts. They do not need access to
 - Normalized Task index for exact Task lookup, snapshot compare-and-set updates, and fenced PostgreSQL execution leases that prevent two coordinators from owning the same Workflow.
 - PostgreSQL-backed cluster Agent Registry with TTL heartbeats, stale-entry pruning, revision tracking, Skill indexes, and node-local routing for process/local adapters.
 - Runtime Adapter SPI with safe argument lists—no shell command interpolation.
-- Safe defaults: Codex read-only sandbox, Gemini/Claude/agy plan mode, workspace-root confinement, process timeout, and bounded Artifact size.
+- Safe defaults: Codex read-only sandbox, Gemini/Claude/agy plan mode, validated working directory, process timeout, and bounded Artifact size.
 - Bounded retries with exponential backoff (`maxAttempts`, 1–5).
 - Remote A2A HTTP invocation, Agent Card discovery, inbound A2A endpoints, outbound SSE streaming, W3C trace-context propagation, and remote Task cancellation.
 - A2A blocking/immediate send, SSE streaming, Task lookup/cancel, plus cancel propagation to local CLI processes.
@@ -72,7 +92,7 @@ Agents exchange Messages, task status, and Artifacts. They do not need access to
 | OpenAI Codex CLI | `codex exec --json` | JSONL | `read-only` | Implemented |
 | Google Gemini CLI | `--output-format stream-json` | JSONL | `plan` | Implemented |
 | Anthropic Claude Code | `--output-format stream-json` | JSONL | `plan` | Implemented |
-| Google Antigravity `agy` | `--print` | final text | `plan` | Implemented, limited streaming |
+| Google Antigravity `agy` | `--print --output-format stream-json` | step events + validated result | `plan` | Live demo |
 | Remote A2A agent | HTTP `message:send` / `message:stream` | final + SSE events | AgentCard-defined | Inbound + outbound implemented |
 | Codex app-server | JSON-RPC/JSONL | rich item/turn events | configurable | Planned |
 | A2A streaming | HTTP SSE | incremental status | AgentCard-defined | Bidirectional implemented |

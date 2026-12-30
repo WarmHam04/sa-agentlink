@@ -36,7 +36,15 @@ public class CliExecutionPolicy {
         if (!Files.isDirectory(resolved)) {
             throw new IllegalArgumentException("workingDirectory does not exist: " + resolved);
         }
-        return resolved;
+        try {
+            Path real = resolved.toRealPath();
+            if (!real.startsWith(workspaceRoot.toRealPath())) {
+                throw new IllegalArgumentException("workingDirectory escapes configured workspace root");
+            }
+            return real;
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("cannot resolve working directory", e);
+        }
     }
 
     public Duration timeout() {

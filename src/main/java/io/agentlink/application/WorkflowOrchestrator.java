@@ -186,18 +186,21 @@ public class WorkflowOrchestrator {
         synchronized (workflow) {
             for (AgentTask task : workflow.tasks()) {
                 if (!task.state().terminal()) {
-                    invoker.cancel(task.id());
-                    CompletableFuture<Artifact> future = activeTasks.remove(task.id());
-                    if (future != null) {
-                        future.cancel(true);
-                    }
                     task.transition(TaskState.CANCELED, "canceled by coordinator");
                     telemetry.endTask(task.id(), TaskState.CANCELED, null);
                     taskCanceled.increment();
                     publish(task, "task canceled");
                 }
             }
+            // Mark the whole graph first. Canceling a future may synchronously run its dependents.
             store.save(workflow, lease);
+            for (AgentTask task : workflow.tasks()) {
+                CompletableFuture<Artifact> future = activeTasks.remove(task.id());
+                if (future != null && task.state() == TaskState.CANCELED) {
+                    invoker.cancel(task.id());
+                    future.cancel(true);
+                }
+            }
         }
         releaseWorkflow(workflow);
         return WorkflowView.from(workflow);
@@ -281,11 +284,13 @@ public class WorkflowOrchestrator {
         }
         return invocation
                 .thenApply(artifact -> {
-                    task.complete(artifact);
-                    telemetry.endTask(task.id(), TaskState.COMPLETED, null);
-                    taskCompleted.increment();
-                    persist(workflow);
-                    publish(task, "artifact produced");
+                    synchronized (workflow) {
+                        task.complete(artifact);
+                        telemetry.endTask(task.id(), TaskState.COMPLETED, null);
+                        taskCompleted.increment();
+                        persist(workflow);
+                        publish(task, "artifact produced");
+                    }
                     return artifact;
                 })
                 .exceptionally(failure -> {
@@ -295,7 +300,8 @@ public class WorkflowOrchestrator {
     }
 
     private void fail(Workflow workflow, AgentTask task, String message) {
-        if (!task.state().terminal()) {
+        synchronized (workflow) {
+            if (task.state().terminal()) return;
             task.transition(TaskState.FAILED, message);
             telemetry.endTask(task.id(), TaskState.FAILED, new IllegalStateException(message));
             taskFailed.increment();

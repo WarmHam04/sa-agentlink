@@ -1,5 +1,6 @@
 package io.agentlink.infrastructure;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentlink.domain.TaskNodeSpec;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -33,16 +34,22 @@ public class AgyCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
         if (!List.of("plan", "accept-edits").contains(mode)) {
             throw new IllegalArgumentException("agy mode must be plan or accept-edits");
         }
-        return List.of("agy", "--print", prompt, "--mode", mode, "--print-timeout", "10m");
+        return List.of("agy", "--print", prompt, "--mode", mode, "--print-timeout", "10m",
+                "--output-format", "stream-json");
     }
 
     @Override
-    protected void onTextLine(
-            String line,
-            AtomicReference<String> finalText,
-            Consumer<RuntimeEvent> eventSink
-    ) {
-        finalText.updateAndGet(current -> current.isBlank() ? line : current + "\n" + line);
-        eventSink.accept(RuntimeEvent.of(runtime(), "message", abbreviate(line, 500)));
+    protected void onJsonEvent(JsonNode event, AtomicReference<String> finalText,
+                               Consumer<RuntimeEvent> eventSink) {
+        String type = event.path("event").asText("event");
+        if ("result".equals(type)) {
+            JsonNode result = event.path("result");
+            if (!"SUCCESS".equals(result.path("status").asText())) {
+                throw new AgentProcessException(runtime(), "Antigravity reported a failed turn", null);
+            }
+            finalText.set(result.path("response").asText(""));
+        }
+        // Step updates may contain private tool arguments or partial responses.
+        eventSink.accept(RuntimeEvent.of(runtime(), type, ""));
     }
 }

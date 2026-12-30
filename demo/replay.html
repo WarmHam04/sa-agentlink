@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentLink · 发布决策回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#132636;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 24px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #cbd5dd;padding-bottom:16px}small,code,time{font:13px/1.6 ui-monospace,monospace;color:#466072}
+header b{letter-spacing:2px}header b:before{content:'◈';font-size:20px;margin-right:9px;color:#00765f}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:24px 0 5px}p{margin:0 0 18px;color:#526674}
+section,article{border:1px solid #dce3e8;border-radius:14px;background:white;padding:20px}
+section{margin:12px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}article{border-top:4px solid var(--ink)}
+h2{font-size:16px;margin:0}article b{display:block;font-size:26px;margin:10px 0;color:var(--ink)}article small{display:block}
+button{white-space:nowrap;cursor:pointer;background:#143649;color:white;border:0;border-radius:8px;padding:9px 16px;font-weight:600}
+button.alt{background:#e7edf2;color:#193848}input{width:100%;accent-color:#00765f;cursor:pointer}
+.lane{height:26px;position:relative;background:repeating-linear-gradient(90deg,#e9eff2 0 1px,transparent 1px 25%),#f6f8fa;border-radius:6px;flex:1}
+.row{margin:10px 0}.label{width:126px}.bar{position:absolute;height:100%;border-radius:5px;overflow:hidden;color:white;text-align:center;white-space:nowrap;font:12px/26px monospace}
+nav{margin:18px 0 2px}time{min-width:68px;text-align:right}#log{height:156px;overflow:auto;background:#142b39;border-radius:10px;padding:10px 16px;white-space:pre;color:#c2e3df;font:13px/1.7 monospace}footer{color:#607584;margin:12px 0;font-size:13px}
+@media(max-width:700px){main{padding:12px}.grid{grid-template-columns:1fr}article{padding:12px}article b{margin:2px 0;font-size:21px}nav{flex-wrap:wrap}input{order:4}.label{width:88px;font-size:12px}.bar{font-size:10px}section{padding:12px}}
+</style>
+<main>
+<header><b>AGENTLINK</b><small>RECORDED RUN &nbsp; / &nbsp; 离线回放</small></header>
+<h1>这次发布能放行吗？</h1>
+<p>Codex 规划依赖关系。两位执行者分别核对生产规则与测试数据，汇总节点等两份结果返回后再作决定。</p>
+<div class="grid" id="cards"></div>
+<section>
+<div class="row"><h2>并行任务与汇总</h2><small id="clock"></small></div>
+<div id="lanes"></div>
+<nav><button id="play">重播</button><input type="range" min="0" value="0" aria-label="事件序号" id="seek"><button class="alt" id="next">下一条</button><button class="alt" id="end">结束</button></nav>
+</section>
+<section>
+<div class="row"><h2>事件流 · SSE</h2><small id="counter"></small></div>
+<div id="log" tabindex="0"></div>
+</section>
+<footer>合成发布案例 · 真实 CLI 调用 · 计时从工作流提交开始，未计入规划和服务启动。回放不会访问网络或再次调用模型。</footer>
+</main>
+<script id="record" type="application/json">{"mode":"live","events":34,"planner":"codex-cli","timeline":[[12,0,"decision","SUBMITTED"],[13,0,"measure","SUBMITTED"],[14,0,"policy","SUBMITTED"],[15,0,"policy","WORKING"],[16,1,"policy","runtime/codex/selected"],[17,1,"policy","runtime/codex/attempt.started"],[18,1,"measure","WORKING"],[19,1,"measure","runtime/agy/selected"],[20,1,"measure","runtime/agy/attempt.started"],[21,8,"policy","runtime/codex/process.started"],[22,8,"measure","runtime/agy/process.started"],[23,78,"policy","runtime/codex/thread.started"],[24,1323,"policy","runtime/codex/turn.started"],[25,3869,"measure","runtime/agy/init"],[26,3907,"measure","runtime/agy/step_update"],[27,5064,"policy","runtime/codex/item.completed"],[28,5103,"policy","runtime/codex/turn.completed"],[29,9137,"policy","runtime/codex/process.completed"],[30,9138,"policy","COMPLETED"],[31,9554,"measure","runtime/agy/step_update"],[32,9972,"measure","runtime/agy/step_update"],[33,9995,"measure","runtime/agy/result"],[34,10564,"measure","runtime/agy/process.completed"],[35,10565,"measure","COMPLETED"],[36,10566,"decision","WORKING"],[37,10567,"decision","runtime/codex/selected"],[38,10567,"decision","runtime/codex/attempt.started"],[39,10575,"decision","runtime/codex/process.started"],[40,10646,"decision","runtime/codex/thread.started"],[41,11819,"decision","runtime/codex/turn.started"],[42,15166,"decision","runtime/codex/item.completed"],[43,15199,"decision","runtime/codex/turn.completed"],[44,19522,"decision","runtime/codex/process.completed"],[45,19523,"decision","COMPLETED"]],"reconnects":1,"tasks":[{"node":"policy","agent":"codex-cli","start_ms":0,"end_ms":9138,"depends_on":[],"answer":{"rule":"R27","minimum":95}},{"node":"measure","agent":"agy-cli","start_ms":1,"end_ms":10565,"depends_on":[],"answer":{"passed":93,"total":100,"rate":93}},{"node":"decision","agent":"codex-cli","start_ms":10566,"end_ms":19523,"depends_on":["policy","measure"],"answer":{"rule":"R27","minimum":95,"rate":93,"decision":"HOLD"}}]}</script>
+<script>
+const $=s=>document.getElementById(s),data=JSON.parse($('record').textContent),events=data.timeline,
+ last=events.length-1, total=Math.max(...data.tasks.map(t=>t.end_ms)),sec=n=>(n/1000).toFixed(3)+' s';
+let index=last,timer;
+const names=['生产规则','测试汇总','发布决策'],labels=['Codex','Antigravity','Codex'],colors=['#2157ae','#00796c','#9e461c'];
+$('seek').max=last;
+data.tasks.forEach((t,i)=>{
+ $('cards').insertAdjacentHTML('beforeend','<article style="--ink:'+colors[i]+'"><small>0'+(i+1)+' / '+labels[i]+'</small><h2>'+names[i]+'</h2><b id="v'+i+'"></b><small id="d'+i+'"></small></article>');
+ $('lanes').insertAdjacentHTML('beforeend','<div class="row"><span class="label">'+names[i]+'</span><div class="lane"><div class="bar" id="b'+i+'" style="background:'+colors[i]+';left:'+(t.start_ms/total*100)+'%"></div></div><time id="s'+i+'"></time></div>');
+});
+function render(n){
+ index=n;$('seek').value=n;
+ const past=events.slice(0,n+1), now=events[n][1];
+ $('clock').textContent=sec(now)+' / '+sec(total);
+ data.tasks.forEach((t,i)=>{
+  let state=past.filter(e=>e[2]===t.node).at(-1)?.[3],done=state==='COMPLETED',waiting=!state||state==='SUBMITTED',a=t.answer;
+  let dur=waiting?0:Math.min(now,t.end_ms)-t.start_ms;
+  $('b'+i).style.width=Math.max(0,dur/total*100)+'%'; $('b'+i).textContent=labels[i];
+  $('s'+i).textContent=waiting?'待执行':sec(dur);
+  $('v'+i).textContent=done?[a.rule+' · ≥ '+a.minimum+'%',a.passed+' / '+a.total,a.decision][i]:waiting?'等待中':'执行中';
+  $('d'+i).textContent=done?['生产环境最低通过率','两批测试合计 '+a.rate+'%',a.rate+'% < '+a.minimum+'% · 暂缓发布'][i]:t.depends_on.length?'等待两份上游产物':'独立任务';
+ });
+ $('counter').textContent=(n+1)+' / '+events.length+' · '+(n?'已续接 1 次':'初次连接');
+ $('log').textContent=past.map(([id,ms,node,action],i)=>(i===1?'──── Last-Event-ID '+events[0][0]+' · 重连 ────\n':'')+'#'+id+'   '+sec(ms).padStart(9)+'   '+node.padEnd(10)+'  '+action).join('\n');
+ $('log').scrollTop=$('log').scrollHeight;
+}
+function pause(){clearInterval(timer);timer=null;$('play').textContent=index===last?'重播':'播放'}
+$('play').onclick=()=>{if(timer)return pause();if(index===last)render(0);$('play').textContent='暂停';timer=setInterval(()=>{render(index+1);if(index===last)pause()},360)};
+$('seek').oninput=e=>{render(+e.target.value);pause()};
+$('next').onclick=()=>{render(Math.min(last,index+1));pause()};
+$('end').onclick=()=>{render(last);pause()};render(last);
+</script></html>

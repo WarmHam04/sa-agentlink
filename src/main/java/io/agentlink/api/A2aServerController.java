@@ -100,12 +100,12 @@ public class A2aServerController {
 
     @GetMapping(value = "/a2a/tasks/{taskId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> getTask(@PathVariable String taskId, HttpServletRequest request) {
-        return toA2aTask(orchestrator.getByTaskId(tenants.resolve(request).tenantId(), taskId));
+        return toA2aTask(orchestrator.getByTaskId(tenants.resolve(request).tenantId(), taskId), taskId);
     }
 
     @PostMapping(value = "/a2a/tasks/{taskId}:cancel", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> cancelTask(@PathVariable String taskId, HttpServletRequest request) {
-        return toA2aTask(orchestrator.cancelByTaskId(tenants.resolve(request).tenantId(), taskId));
+        return toA2aTask(orchestrator.cancelByTaskId(tenants.resolve(request).tenantId(), taskId), taskId);
     }
 
     private WorkflowView createWorkflow(String tenantId, JsonNode request) {
@@ -183,7 +183,12 @@ public class A2aServerController {
     }
 
     private Map<String, Object> toA2aTask(WorkflowView workflow) {
-        TaskView task = workflow.tasks().get(0);
+        return toA2aTask(workflow, workflow.tasks().get(0).taskId());
+    }
+
+    private Map<String, Object> toA2aTask(WorkflowView workflow, String taskId) {
+        TaskView task = workflow.tasks().stream().filter(t -> t.taskId().equals(taskId))
+                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", task.taskId());
         response.put("contextId", workflow.contextId());
