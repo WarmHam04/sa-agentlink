@@ -77,7 +77,7 @@ CLI adapters construct fixed argument arrays and translate provider streams into
 - Codex: JSONL `thread.*`, `turn.*`, and `item.*` events.
 - Gemini CLI: stream-json `init`, `message`, `tool_use`, `tool_result`, `error`, and `result` events.
 - Claude Code: stream-json assistant/result events.
-- Antigravity `agy`: final text until a structured streaming mode is available.
+- Antigravity `agy`: stream-json events. Only result.response with a SUCCESS status becomes an artifact.
 
 For a remote Agent, the discovered AgentCard declares whether streaming is supported. AgentLink chooses `message:stream` for streaming peers, parses SSE event boundaries including multiline `data:` fields, normalizes status updates, and retains the remote Task ID for cancellation. Non-streaming peers use `message:send`. Both paths inject W3C trace context.
 

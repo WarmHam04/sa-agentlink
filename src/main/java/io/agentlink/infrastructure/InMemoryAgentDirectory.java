@@ -9,12 +9,24 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.Duration;
 
 @Component
 @ConditionalOnProperty(name = "agentlink.persistence.mode", havingValue = "memory", matchIfMissing = true)
 public class InMemoryAgentDirectory implements AgentDirectory {
     private final ConcurrentHashMap<String, Registration> agents = new ConcurrentHashMap<>();
+
+    private final Clock clock;
+
+    public InMemoryAgentDirectory() {
+        this(Clock.systemUTC());
+    }
+
+    InMemoryAgentDirectory(Clock clock) {
+        this.clock = clock;
+    }
 
     @Override
     public void register(AgentCard card) {
@@ -23,7 +35,12 @@ public class InMemoryAgentDirectory implements AgentDirectory {
 
     @Override
     public void register(String tenantId, AgentCard card) {
-        agents.put(card.id(), new Registration(tenantId, card));
+        agents.compute(card.id(), (id, previous) -> {
+            if (previous != null && !previous.tenantId().equals(tenantId)) {
+                throw new IllegalArgumentException("agent ID already registered");
+            }
+            return new Registration(tenantId, card, Instant.MAX);
+        });
     }
 
     @Override
@@ -72,12 +89,13 @@ public class InMemoryAgentDirectory implements AgentDirectory {
 
     @Override
     public boolean heartbeat(String tenantId, String agentId, boolean healthy, int load, Duration ttl) {
-        return agents.computeIfPresent(agentId, (ignored, registration) ->
+        Registration updated = agents.computeIfPresent(agentId, (ignored, registration) ->
                 registration.tenantId().equals(tenantId) ? new Registration(tenantId, new AgentCard(
                         registration.card().id(), registration.card().name(), registration.card().endpoint(),
                         registration.card().protocolVersion(), registration.card().skills(), healthy, load,
                         registration.card().streaming()
-                )) : registration) != null && agents.get(agentId).tenantId().equals(tenantId);
+                ), clock.instant().plus(ttl)) : registration);
+        return updated != null && updated.tenantId().equals(tenantId);
     }
 
     @Override
@@ -92,9 +110,10 @@ public class InMemoryAgentDirectory implements AgentDirectory {
     }
 
     private boolean visible(String tenantId, Registration registration) {
-        return registration.tenantId().equals("_system") || registration.tenantId().equals(tenantId);
+        return registration.until().isAfter(clock.instant()) &&
+                (registration.tenantId().equals("_system") || registration.tenantId().equals(tenantId));
     }
 
-    private record Registration(String tenantId, AgentCard card) {
+    private record Registration(String tenantId, AgentCard card, Instant until) {
     }
 }

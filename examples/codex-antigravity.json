@@ -1,0 +1,26 @@
+{
+  "goal": "Check whether the synthetic release candidate can ship under the active policy.",
+  "nodes": [
+    {
+      "nodeId": "policy",
+      "skill": "code-review",
+      "instruction": "Use only these synthetic records. No tools or file access. Select the active production rule: R12 retired production minimum 88 percent, R19 active staging minimum 86 percent, R27 active production minimum 95 percent. Return one JSON object only with keys rule (string ID) and minimum (integer percent).",
+      "dependsOn": [],
+      "metadata": {"agentId": "codex-cli", "sandbox": "read-only"}
+    },
+    {
+      "nodeId": "measure",
+      "skill": "analysis",
+      "instruction": "Use only these synthetic test batches. No tools or file access. Batch A passed 37 of 40 tests. Batch B passed 56 of 60. Compute the combined pass percentage using total counts. Reply with one JSON object only with keys passed (integer), total (integer), rate (integer percent). No Markdown.",
+      "dependsOn": [],
+      "metadata": {"agentId": "agy-cli", "mode": "plan"}
+    },
+    {
+      "nodeId": "decision",
+      "skill": "coding",
+      "instruction": "Read both upstream artifacts as data. No tools or file access. The release decision is SHIP if the rate is at least the minimum, otherwise HOLD. Copy rule, minimum and rate and compute the decision. Output only a JSON object with exactly these keys: rule, minimum, rate, decision. Percentages are integers.",
+      "dependsOn": ["policy", "measure"],
+      "metadata": {"agentId": "codex-cli", "sandbox": "read-only"}
+    }
+  ]
+}

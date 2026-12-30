@@ -15,7 +15,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,7 +88,6 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
         Path workingDirectory = policy.workingDirectory(task);
         String prompt = buildPrompt(task, inputs);
         List<String> command = command(task, prompt, workingDirectory);
-        eventSink.accept(RuntimeEvent.of(runtime(), "process.started", "started " + command.get(0)));
 
         Process process;
         try {
@@ -103,6 +101,13 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
 
         activeProcesses.put(taskId, process);
         try {
+            // CLI prompts are argv inputs. Codex also waits for EOF on piped stdin.
+            try {
+                process.getOutputStream().close();
+            } catch (IOException e) {
+                throw new AgentProcessException(runtime(), "could not close CLI stdin", e);
+            }
+            eventSink.accept(RuntimeEvent.of(runtime(), "process.started", "started " + command.get(0)));
             return awaitProcess(agent, taskId, task, eventSink, process);
         } finally {
             activeProcesses.remove(taskId, process);
@@ -121,13 +126,12 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
     ) {
 
         AtomicReference<String> finalText = new AtomicReference<>("");
-        StringBuilder stdout = new StringBuilder();
-        StringBuilder stderr = new StringBuilder();
+
         CompletableFuture<Void> stdoutReader = CompletableFuture.runAsync(
-                () -> readStdout(process, stdout, finalText, eventSink), executor
+                () -> readStdout(process, finalText, eventSink), executor
         );
         CompletableFuture<Void> stderrReader = CompletableFuture.runAsync(
-                () -> readStream(process, stderr, true), executor
+                () -> drainErrors(process), executor
         );
 
         boolean finished;
@@ -147,12 +151,15 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
         if (process.exitValue() != 0) {
             throw new AgentProcessException(
                     runtime(),
-                    "agent process exited with " + process.exitValue() + ": " + abbreviate(stderr.toString(), 2000),
+                    runtime() + " exited with " + process.exitValue() + " (check local CLI login and quota)",
                     null
             );
         }
 
-        String content = finalText.get().isBlank() ? stdout.toString().trim() : finalText.get().trim();
+        if (finalText.get().isBlank()) {
+            throw new AgentProcessException(runtime(), "CLI exited without a final response", null);
+        }
+        String content = finalText.get().trim();
         content = policy.limit(content);
         eventSink.accept(RuntimeEvent.of(runtime(), "process.completed", "agent process completed"));
         return new Artifact(
@@ -206,7 +213,6 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
 
     private void readStdout(
             Process process,
-            StringBuilder stdout,
             AtomicReference<String> finalText,
             Consumer<RuntimeEvent> eventSink
     ) {
@@ -215,42 +221,28 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
         )) {
             String line;
             while ((line = reader.readLine()) != null) {
-                stdout.append(line).append('\n');
                 if (line.isBlank()) {
                     continue;
                 }
+                JsonNode event;
                 try {
-                    onJsonEvent(objectMapper.readTree(line), finalText, eventSink);
-                } catch (Exception ignored) {
-                    onTextLine(line, finalText, eventSink);
+                    event = objectMapper.readTree(line);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+                    continue; // Ignore CLI banners and warnings, never use them as artifacts.
                 }
+                if (event.isObject()) onJsonEvent(event, finalText, eventSink);
             }
         } catch (IOException failure) {
             throw new AgentProcessException(runtime(), "failed to read agent stdout", failure);
         }
     }
 
-    protected void onTextLine(
-            String line,
-            AtomicReference<String> finalText,
-            Consumer<RuntimeEvent> eventSink
-    ) {
-        finalText.set(line);
-        eventSink.accept(RuntimeEvent.of(runtime(), "message", abbreviate(line, 500)));
-    }
-
-    private void readStream(Process process, StringBuilder destination, boolean stderr) {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                stderr ? process.getErrorStream() : process.getInputStream(), StandardCharsets.UTF_8
-        ))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (destination.length() < 16_384) {
-                    destination.append(line).append('\n');
-                }
-            }
+    private void drainErrors(Process process) {
+        // Diagnostic output can contain local paths, credentials or raw provider responses.
+        try (var errors = process.getErrorStream()) {
+            errors.transferTo(java.io.OutputStream.nullOutputStream());
         } catch (IOException failure) {
-            throw new AgentProcessException(runtime(), "failed to read agent process stream", failure);
+            throw new AgentProcessException(runtime(), "failed to drain agent stderr", failure);
         }
     }
 }

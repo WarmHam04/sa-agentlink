@@ -69,13 +69,16 @@ public final class AgentTask {
         if (!allowed(current, target)) {
             throw new IllegalStateException("invalid task transition: " + current + " -> " + target);
         }
-        state.set(target);
         error = failure;
         updatedAt = Instant.now();
+        state.set(target);
     }
 
     public synchronized void complete(Artifact result) {
-        this.artifact = result;
+        if (!allowed(state.get(), TaskState.COMPLETED)) {
+            throw new IllegalStateException("cannot complete task in state " + state.get());
+        }
+        this.artifact = java.util.Objects.requireNonNull(result);
         transition(TaskState.COMPLETED, null);
     }
 

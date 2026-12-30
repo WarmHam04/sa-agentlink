@@ -3,3 +3,6 @@ target/
 *.iml
 .vscode/
 *.log
+
+__pycache__/
+.DS_Store

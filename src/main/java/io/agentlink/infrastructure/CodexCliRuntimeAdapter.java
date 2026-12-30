@@ -41,6 +41,7 @@ public class CodexCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
                 "codex", "exec", "--json", "--ephemeral", "--sandbox", sandbox,
                 "--skip-git-repo-check", "-C", workingDirectory.toString()
         ));
+        command.add("--");
         command.add(prompt);
         return command;
     }
@@ -54,9 +55,9 @@ public class CodexCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
             if (!message.isBlank()) {
                 finalText.set(message);
             }
-        } else if (type.equals("turn.failed") || type.equals("error")) {
-            message = firstText(event, "message", "error");
+        } else if (type.equals("turn.failed")) {
+            throw new AgentProcessException(runtime(), "Codex reported a failed turn", null);
         }
-        eventSink.accept(new RuntimeEvent(runtime(), type, abbreviate(message, 500), Map.of(), Instant.now()));
+        eventSink.accept(new RuntimeEvent(runtime(), type, "", Map.of(), Instant.now()));
     }
 }
