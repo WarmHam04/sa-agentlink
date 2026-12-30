@@ -82,6 +82,31 @@ Agents exchange Messages, task status, and Artifacts. They do not need access to
 
 The adapter table describes code support, not a claim that every vendor CLI is installed or authenticated in every deployment.
 
+## Verify a workflow without API keys
+
+Run this from the project root with JDK 21 and Maven:
+
+```bash
+mvn -B -ntp -Dtest=WorkflowOrchestratorIntegrationTest,WorkflowReplayIntegrationTest test
+```
+
+| Scenario | What the tests check |
+| --- | --- |
+| Two independent tasks feed a writer | The final artifact includes both inputs |
+| An upstream skill is missing | Its dependent produces no artifact, while an independent task finishes |
+| A request is submitted twice | The same context and definition retain the original task IDs |
+| A cycle is submitted | The workflow is rejected |
+| An SSE client reconnects | The cursor skips consumed events and live updates stay within the tenant |
+
+For `GET /api/v1/contexts/{contextId}/events`, the server supports both
+`?after=42` and the browser's `Last-Event-ID: 42` header. When both are
+present, the larger offset wins. Save the last processed event ID per
+tenant and workflow. Offsets may have gaps. The in-memory demo retains
+up to 1,000 events per stream by default and loses them on restart.
+Reconcile against the workflow endpoint after a restart or a long gap.
+These tests use local demo agents and do not establish cross-node delivery,
+exactly-once processing, or model quality.
+
 ## Quick start
 
 Requirements: Java 17+ and Maven 3.8+.

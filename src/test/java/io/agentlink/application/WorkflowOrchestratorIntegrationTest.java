@@ -68,6 +68,23 @@ class WorkflowOrchestratorIntegrationTest {
                 .containsExactlyElementsOf(first.tasks().stream().map(TaskView::taskId).toList());
     }
 
+    @Test
+    void missingSkillBlocksOnlyDependentTasks() throws Exception {
+        var workflow = orchestrator.create(new CreateWorkflowCommand(
+                "failure-context", "isolate a failed branch", List.of(
+                new TaskNodeSpec("broken", "missing-skill", "cannot run", List.of()),
+                new TaskNodeSpec("independent", "analysis", "still runs", List.of()),
+                new TaskNodeSpec("writer", "report-generation", "must not run", List.of("broken"))
+        )));
+        var result = awaitCompleted(workflow.contextId());
+        assertThat(result.tasks()).filteredOn(t -> t.nodeId().equals("independent"))
+                .singleElement().matches(t -> t.state() == TaskState.COMPLETED);
+        assertThat(result.tasks()).filteredOn(t -> !t.nodeId().equals("independent"))
+                .hasSize(2).allMatch(t -> t.state() == TaskState.FAILED && t.artifact() == null);
+        assertThat(result.tasks()).filteredOn(t -> t.nodeId().equals("writer"))
+                .singleElement().matches(t -> t.agentId() == null && t.error().contains("dependency failed"));
+    }
+
     private WorkflowView awaitCompleted(String contextId) throws InterruptedException {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(3));
         WorkflowView view;
