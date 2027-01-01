@@ -1,10 +1,12 @@
 # SA-AgentLink
 
-> A vendor-neutral collaboration runtime for Codex, Gemini CLI, Claude Code, Google Antigravity, and remote A2A agents.
+> A vendor-neutral multi-agent orchestration & adaptive A2A runtime for OpenAI Codex CLI, Google Antigravity (`agy`), Gemini CLI, Claude Code, and remote HTTP/SSE A2A agents.
 
 [![CI](https://github.com/WarmHam04/sa-agentlink/actions/workflows/ci.yml/badge.svg)](https://github.com/WarmHam04/sa-agentlink/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17%2B-ED8B00.svg)](https://adoptium.net/)
+
+**Quick links:** [Architecture](docs/architecture.md) · [Adaptive Scheduler](docs/scheduler.md) · [Paired Live Trials & Ablations](docs/trials.md) · [Release-Gate Replay](demo/replay.html) · [5h Quota Handoff Replay](demo/handoff-replay.html) · [Production Guide](docs/production.md)
 
 SA-AgentLink lets independently deployed or locally installed agents collaborate without sharing private prompts, memory, or tool implementations. A coordinator submits a task graph; AgentLink discovers suitable agents, executes independent branches concurrently, passes upstream Artifacts into dependent tasks, and streams normalized progress events to clients.
 
