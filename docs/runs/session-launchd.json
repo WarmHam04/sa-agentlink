@@ -1,0 +1,11 @@
+{
+  "launchd_checkpoint": true,
+  "mode": "real-codex-and-agy",
+  "desktop_events": "fixture with injected terminal usage_limit_exceeded after first edit",
+  "partial_edit_preserved": true,
+  "remaining_edit_verified": true,
+  "source_isolated": true,
+  "duplicate_suppressed": true,
+  "patch_applied_in_fixture": true,
+  "elapsed_seconds": 90.56
+}
