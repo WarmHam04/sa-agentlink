@@ -17,6 +17,13 @@ The project deliberately separates two layers:
 
 This prevents orchestration logic from depending on one vendor's session format or CLI flags.
 
+## Desktop session handoff (macOS, opt in)
+
+[Setup, privacy boundaries and tests](docs/session-relay.md). A thread-scoped watcher can start
+Antigravity after a terminal Codex quota error. It transfers recent visible progress and a
+filtered copy of the Git workspace. The continuation and review patch stay local in a separate
+directory. This does not resume a vendor session or overwrite the original checkout.
+
 ## Adaptive scheduling (opt in)
 
 Start the server with `--agentlink.scheduler.slots=2` for two concurrent tasks **per workflow**.
