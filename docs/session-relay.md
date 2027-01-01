@@ -18,6 +18,8 @@
 ```sh
 python3 -m session.manage install --repo '.,agentlink,agent-link,接管,调度器' --require-match
 python3 -m session.manage status
+python3 -m session.manage sync
+python3 -m session.manage retry
 python3 -m session.manage pause
 python3 -m session.manage resume
 python3 -m session.manage remove

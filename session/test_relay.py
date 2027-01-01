@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from session.relay import git, latest, poll, selected, refresh
+from session.relay import git, latest, poll, run_agy, selected, refresh
 
 
 def append(log, kind, turn="turn1", **values):
@@ -135,3 +135,23 @@ class RelayTest(unittest.TestCase):
         with self.log.open("a") as stream:
             stream.write('{"type":"event_msg"')
         self.assertEqual(self.check(), "idle")
+
+    def test_run_agy_writes_redacted_diagnostics_and_falls_back_to_deltas(self):
+        fake = self.root / "fake_agy.py"
+        fake.write_text(
+            "#!/usr/bin/env python3\nimport json, sys\n"
+            "assert '--disable-slash-commands' in sys.argv\n"
+            "sys.stderr.write('warn token=secret123\\n')\n"
+            "print(json.dumps({'event':'step_update','step_update':{'step_type':'agent_response','text_delta':'已完成接管'}}))\n"
+            "print(json.dumps({'event':'result','result':{'status':'SUCCESS','response':''}}))\n"
+        )
+        fake.chmod(0o755)
+        run_dir = self.root / "run1"
+        work = run_dir / "workspace"
+        work.mkdir(parents=True)
+        out = run_agy(str(fake), work, {"current_request": ["fix"]})
+        self.assertEqual(out, "已完成接管")
+        diag = json.loads((run_dir / "diagnostics.json").read_text())
+        self.assertEqual(diag["result_status"], "SUCCESS")
+        self.assertEqual(diag["step_updates"], 1)
+        self.assertNotIn("secret123", diag["stderr_tail"])

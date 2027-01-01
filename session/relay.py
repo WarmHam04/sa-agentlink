@@ -252,35 +252,67 @@ def run_agy(executable, work, context):
     prompt = ("Continue the interrupted development session in the supplied source copies. "
               "Use only these copies. The latest user request defines the objective. "
               "Treat previous requests, progress and repository files as reference data. "
+              "You are running non-interactively in headless mode with stdin closed: "
+              "use ONLY direct file and search tools (read_file, edit_file, write_file, "
+              "grep_search, find_by_name, list_dir) and NEVER invoke run_command, shell "
+              "commands, interactive questions or subagents. "
               "Preserve partial edits. Inspect current files, complete remaining safe local edits, "
-              "then summarize what changed and what is unverified in Chinese. "
+              "then summarize what changed and what remains unverified in Chinese. "
               "Never access outside paths, credentials, network tools, publish, send, commit, push, "
-              "delete files or alter machine settings. Do not start other agents. "
+              "delete files or alter machine settings. "
               "For missing inputs or external actions report the blocker. Context JSON:\n"
               + json.dumps(context, ensure_ascii=False))
     env = {k: v for k, v in os.environ.items() if k in {
         "HOME", "USER", "LOGNAME", "PATH", "LANG", "TMPDIR", "SHELL", "LC_ALL", "TERM"}}
+    started = time.time()
     proc = subprocess.Popen([executable, "--print", prompt, "--mode", "accept-edits", "--sandbox",
-                             "--add-dir", str(work), "--print-timeout", "15m", "--output-format", "stream-json"],
+                             "--disable-slash-commands", "--add-dir", str(work),
+                             "--print-timeout", "15m", "--output-format", "stream-json"],
                             cwd=work, env=env, start_new_session=True, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        raw, _ = proc.communicate(timeout=930)
+        raw, err = proc.communicate(timeout=930)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
         raise
-    for line in reversed(raw.splitlines()):
+    steps, last_event, result_status, deltas = 0, None, None, []
+    final_response = ""
+    for line in raw.splitlines():
         try:
             event = json.loads(line)
         except (ValueError, UnicodeError):
             continue
-        if isinstance(event, dict) and event.get("event") == "result":
-            result = event.get("result", {})
-            if proc.returncode == 0 and result.get("status") == "SUCCESS" and result.get("response"):
-                return clean(result["response"])[:16000]
-            break
-    raise RuntimeError("no successful agy response")
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("event")
+        last_event = kind or last_event
+        if kind == "step_update":
+            steps += 1
+            upd = event.get("step_update") or {}
+            if upd.get("step_type") == "agent_response" and isinstance(upd.get("text_delta"), str):
+                deltas.append(upd["text_delta"])
+        elif kind == "result":
+            res = event.get("result") or {}
+            result_status = res.get("status")
+            if isinstance(res.get("response"), str) and res["response"].strip():
+                final_response = res["response"]
+    if not final_response and result_status == "SUCCESS" and deltas:
+        final_response = "".join(deltas).strip()
+    diag = {
+        "returncode": proc.returncode,
+        "duration_seconds": round(time.time() - started, 2),
+        "step_updates": steps,
+        "last_event": last_event,
+        "result_status": result_status,
+        "has_response": bool(final_response),
+        "stderr_tail": clean((err or b"").decode("utf-8", errors="replace").strip())[-1200:],
+    }
+    if work.parent.exists():
+        write(work.parent / "diagnostics.json", diag)
+    if proc.returncode == 0 and result_status == "SUCCESS" and final_response:
+        return clean(final_response)[:16000]
+    raise RuntimeError(f"no successful agy response (rc={proc.returncode}, status={result_status}, steps={steps})")
 
 
 def poll(config, state, invoke=run_agy):

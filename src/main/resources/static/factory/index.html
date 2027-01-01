@@ -2,18 +2,25 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgentLink · 协作工厂</title>
+<title>AgentLink · 异构多核智能体工厂 OS</title>
 <link rel="stylesheet" href="style.css">
 <header>
 <div class="wrap"><b class="logo">
-<svg width="34" height="34" viewBox="0 0 36 36"><path fill="#16dad1" d="M0 30 15 4h7L7 30zm12 0L24 9l12 21H25l-4-7-4 7Z"/></svg> AgentLink</b>
+<svg width="34" height="34" viewBox="0 0 36 36"><path fill="#2de2d5" d="M0 30 15 4h7L7 30zm12 0L24 9l12 21H25l-4-7-4 7Z"/></svg> AgentLink <span class="os-pill">AGENT-OS</span></b>
 <nav>
 <button id="sim" class="on">协作工厂</button>
-<button id="live">实机复盘</button></nav><small>●　LOCAL LAB</small></div></header>
+<button id="live">实机复盘</button></nav>
+<div class="kernel-bar">
+<span id="cycle-badge" class="k-chip">CYCLE #01</span>
+<span id="kernel-state" class="k-chip live-dot">● SCHEDULER READY</span>
+</div></div></header>
 <main class="wrap">
 <section class="heading">
-<div><strong id="kicker">01　/　FACTORY SIMULATOR</strong><h1 id="title">智能体协作产线</h1></div>
-<button id="export">↓　导出工作流</button></section>
+<div><strong id="kicker">01　/　AGENT-OS FACTORY KERNEL</strong><h1 id="title">异构多核智能体自循环产线</h1></div>
+<div class="head-actions">
+<button id="loop" class="loop-btn" title="开启多轮自循环闭环调度：自动派单 → 限额中断 → 备核接管 → 冷却充电恢复 → 重新双核协同">♻　自循环系统：关</button>
+<button id="export">↓　导出工作流</button>
+</div></section>
 <div class="controls">
 <div id="modes">
 <button>同构分工</button>
@@ -21,19 +28,25 @@
 <button>限额接管</button></div>
 <div id="runs" hidden>
 <select id="policy" aria-label="策略"></select> <select id="round" aria-label="轮次"><option>第 1 组</option><option>第 2 组</option><option>第 3 组</option></select></div>
-<div>
-<select id="wip" aria-label="在制任务上限"><option value="1">并发 1</option><option selected value="2">并发 2</option><option value="3">并发 3</option></select> <button id="reset">↺　重置</button> <button id="step">单步</button> <button id="play">▶　开始模拟</button></div></div>
+<div class="ctrl-right">
+<select id="wip" aria-label="在制任务上限"><option value="1">并发 1</option><option selected value="2">并发 2</option><option value="3">并发 3</option></select>
+<button id="reset">↺　重置</button>
+<button id="step">单步</button>
+<button id="play">▶　开始模拟</button></div></div>
 <div class="grid">
-<article>
-<div class="bar"><b id="line"></b><span id="count"></span></div>
+<article class="stage-card">
+<div class="bar stage-top">
+  <div><b id="line"></b><span class="sub-hint"> · 算力池小人派工 / 主模型领衔 + 子 Agent 分工 / 逻辑 PCB 现场移交</span></div>
+  <span id="count"></span>
+</div>
 <div class="floor">
-<svg id="map" viewBox="0 0 900 440" role="group" aria-label="点击工位查看配置"></svg></div>
+<svg id="map" viewBox="0 0 1040 590" role="group" aria-label="点击工位查看配置"></svg></div>
 <div class="bar progress"><span id="stamp"></span>
 <input id="seek" aria-label="时间轴" type="range" min="0" value="0"><span id="end"></span></div></article>
 <aside id="side"></aside></div>
 <div class="grid bottom">
 <article>
-<div class="bar"><b>调度事件</b><small id="tag"></small></div>
+<div class="bar"><b>内核中断与调度事件流 (SSE / Kernel Bus)</b><small id="tag"></small></div>
 <div id="log" aria-live="polite"></div></article>
 <aside id="summary"></aside></div>
 <footer id="note"></footer></main>

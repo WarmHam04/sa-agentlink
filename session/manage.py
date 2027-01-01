@@ -89,10 +89,33 @@ def follow():
             time.sleep(8)
 
 
+def sync_scripts():
+    HOME.mkdir(parents=True, mode=0o700, exist_ok=True)
+    for script in ("relay.py", "manage.py"):
+        source = Path(__file__).with_name(script)
+        if source.resolve() != (HOME / script).resolve():
+            shutil.copyfile(source, HOME / script)
+
+
+def retry_failed():
+    failed = [p.parent for p in sorted((HOME / "runs").glob("*/status.json"), key=lambda p: p.stat().st_mtime)
+              if json.loads(p.read_text()).get("state") == "failed"]
+    if not failed:
+        print("no failed relay run to retry")
+        return
+    target = failed[-1]
+    archive = HOME / "runs" / f"archived-{target.name}-{int(time.time())}"
+    target.rename(archive)
+    (HOME / "health.json").unlink(missing_ok=True)
+    if launch("print", JOB, check=False).returncode == 0:
+        launch("kickstart", "-k", JOB, check=False)
+    print("archived failed run to", archive, "and triggered relay retry")
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["install", "pause", "resume", "status", "remove", "refresh", "follow"])
+    parser.add_argument("action", choices=["install", "pause", "resume", "status", "remove", "refresh", "follow", "sync", "retry"])
     parser.add_argument("--require-match", action="store_true", help="Require a repo name or alias in recent messages")
     parser.add_argument("--thread", default=os.getenv("CODEX_THREAD_ID"))
     parser.add_argument("--repo", action="append", help="Git root optionally followed by comma-separated aliases")
@@ -101,6 +124,11 @@ def main():
         install(args)
     elif args.action == "follow":
         return follow()
+    elif args.action == "sync":
+        sync_scripts()
+    elif args.action == "retry":
+        sync_scripts()
+        retry_failed()
     elif args.action == "refresh":
         refresh(json.loads((HOME / "config.json").read_text()), HOME)
     elif args.action == "remove":
@@ -125,7 +153,15 @@ def main():
         for name, info in json.loads(index.read_text()).items():
             print(name, "checkpoint:", time.ctime(info["captured"]), info["files"], "files")
     for path in sorted((HOME / "runs").glob("*/status.json"), key=lambda p:p.stat().st_mtime)[-5:]:
-        print(path.parent, json.loads(path.read_text())["state"])
+        if path.parent.name.startswith("archived-"):
+            continue
+        st = json.loads(path.read_text())
+        diag_path = path.parent / "diagnostics.json"
+        extra = ""
+        if diag_path.exists():
+            d = json.loads(diag_path.read_text())
+            extra = f" (rc={d.get('returncode')}, status={d.get('result_status')}, steps={d.get('step_updates')})"
+        print(path.parent, st["state"] + extra)
 
 
 if __name__ == "__main__":

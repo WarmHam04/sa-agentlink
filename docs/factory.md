@@ -12,7 +12,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory src/main/resources/stat
 
 1. 在“同构分工”中点击各个工位，给方案、测试、风险分析分别设置模型。每个子任务对应一次独立 CLI 调用，工单和上游产物通过 DAG 传递。没有复用供应商内部的子会话。
 2. 切换“异构协作”，更换首选框架。调节在制任务上限，观察排队和最终验收的变化。借鉴 [Kanban 的在制品控制](https://kanbanguides.org/the-kanban-guide/2025.5/)，只有空出工位才拉取下一个就绪任务。工作流并发上限是硬约束，运行时繁忙程度是软成本。
-3. 选择“限额接管”或手动触发额度耗尽。模拟器用 1.5 秒表现交接核对，再派发未完成的任务。借鉴 [TeamSTEPPS 的交接与确认](https://www.ahrq.gov/teamstepps-program/curriculum/communication/overview/index.html)，把已交付的产物、未完成任务、验收角色分开。真实 Java 运行时可短等或迁移，传递步骤与工作区摘要。桌面会话备用快照由独立 Python 工具维护。模拟中的确认时长没有用作后端参数，当前没有自动验证接收方是否理解任务。
+3. 选择“限额接管”或手动触发额度耗尽。模拟器用 1.5 秒表现交接核对，再派发未完成的任务。车间左侧提供 **Agent 池子（待命小人）** 与 **5h 限额冷却充电舱**：主导模型 Agent（如 `gpt-5.4`、`Carbon-Med`、`Neon-Med`、`Helium-Med`）领衔工位并指挥子 Agent 小人穿梭协作；触发 5h 限额陷阱时，受限核心退回冷却舱充电，待命池中的 Antigravity 小人出池接过逻辑 PCB 芯片续跑。开启顶栏 **♻ 自循环系统** 可观察“双核正常协作 → 5h 限额中断与 PCB 接管 → 冷却期自动绕行 → 冷却恢复重回双核”的闭环调度演示。借鉴 [TeamSTEPPS 的交接与确认](https://www.ahrq.gov/teamstepps-program/curriculum/communication/overview/index.html)，把已交付的产物、未完成任务、验收角色分开。真实 Java 运行时可短等或迁移，传递步骤与工作区摘要。桌面会话备用快照由独立 Python 工具维护。模拟中的确认时长与动画轨迹没有用作后端参数，当前没有自动验证接收方是否理解任务。
 4. 导出工作流只下载 JSON。模型 ID 必须在账号可用范围内。留空沿用默认模型。模拟的故障、时间和并发设置不写入工作流。服务端另设 slots。显式指定 agentId 优先于成本排序，自动选路实验省略 agentId 和 fallbackAgents。模板使用内存模式下的 CLI ID，JDBC 部署需替换为实际注册 ID。
 
 下列操作会使用本机凭证、消耗额度，并可能把工作区内容提交给模型服务。仅在受信任的机器上使用脱敏的演示目录。CLI 的 plan 参数不构成系统级隔离。
