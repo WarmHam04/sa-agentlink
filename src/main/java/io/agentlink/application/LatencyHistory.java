@@ -16,6 +16,18 @@ final class LatencyHistory {
         bucket.addLast(Math.min(3600000, Math.max(1, elapsedMs)));
     }
 
+    /** Bounded exponentially weighted updates with a prior, oldest observation first. */
+    synchronized long adaptive(String tenant, String agent, String profile, long prior) {
+        var bucket = samples.get(new Key(tenant, agent, profile));
+        if (bucket == null) return prior;
+        double estimate = prior;
+        for (long observation : bucket) {
+            double clipped = Math.max(estimate / 3, Math.min(estimate * 3, observation));
+            estimate += 0.35 * (clipped - estimate);
+        }
+        return Math.max(1, Math.round(estimate));
+    }
+
     synchronized long predict(String tenant, String agent, String skill, long fallback) {
         var bucket = samples.get(new Key(tenant, agent, skill));
         if (bucket == null || bucket.size() < 3) return fallback;

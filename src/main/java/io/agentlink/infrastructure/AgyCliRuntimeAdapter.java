@@ -34,9 +34,11 @@ public class AgyCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
         if (!List.of("plan", "accept-edits", "auto").contains(mode)) {
             throw new IllegalArgumentException("agy mode must be plan, accept-edits or auto");
         }
-        return List.of("agy", "--print", prompt, "--mode", mode,
+        var args = new java.util.ArrayList<>(List.of("agy", "--print", prompt, "--mode", mode,
                 "--add-dir", workingDirectory.toString(),
-                "--print-timeout", "10m", "--output-format", "stream-json");
+                "--print-timeout", "10m", "--output-format", "stream-json"));
+        appendModel(args, task);
+        return args;
     }
 
     @Override

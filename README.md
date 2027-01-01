@@ -17,6 +17,23 @@ The project deliberately separates two layers:
 
 This prevents orchestration logic from depending on one vendor's session format or CLI flags.
 
+## Interactive factory lab
+
+[Open the local dashboard](src/main/resources/static/factory/index.html) after cloning, or serve it with
+`python3 -m http.server 8765 --bind 127.0.0.1 --directory src/main/resources/static/factory`
+and visit [localhost](http://127.0.0.1:8765/). No model account is needed to explore the page.
+
+- Split a review across three child tasks, select a CLI and model per task, vary concurrency and simulate quota exhaustion.
+- Export a workflow for the coordinator or replay the archived CLI runs across five policies.
+- [实验与复现指南](docs/factory.md) · [raw traces](docs/runs/factory-live.json) · [summary](docs/runs/factory-summary.json).
+
+![Factory simulator with independent workstations](docs/runs/factory.png)
+
+Try the experimental policy with `--agentlink.scheduler.slots=2 --agentlink.scheduler.policy=FACTORY`.
+It accounts for in-flight calls and updates duration estimates by declared model. Explicit routing
+takes priority over cost. The offline simulator uses illustrative timings. The live benchmark
+measures short source restoration tasks, with three workflows per policy.
+
 ## Desktop session handoff (macOS, opt in)
 
 [Setup, privacy boundaries and tests](docs/session-relay.md). A thread-scoped watcher can start

@@ -216,4 +216,14 @@ class RuntimeAdapterContractTest {
     private TaskNodeSpec task(Map<String, String> metadata) {
         return new TaskNodeSpec("node", "coding", "instruction", List.of(), metadata);
     }
+
+    @Test void childrenSelectOnlyTheirRuntimeModel() {
+        var codex = new CodexCliRuntimeAdapter(objectMapper, policy(), Runnable::run);
+        var agy = new AgyCliRuntimeAdapter(objectMapper, policy(), Runnable::run);
+        var child = task(Map.of("model.codex", "m-1", "model.agy", "m-2"));
+        assertThat(codex.command(child, "test", workspace)).containsSequence("--model","m-1").doesNotContain("m-2");
+        assertThat(agy.command(child, "test", workspace)).containsSequence("--model","m-2").doesNotContain("m-1");
+        assertThatThrownBy(() -> codex.command(task(Map.of("model.codex","--bad")), "test", workspace))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

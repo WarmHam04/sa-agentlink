@@ -239,6 +239,16 @@ public abstract class AbstractCliRuntimeAdapter implements AgentRuntimeAdapter {
         );
     }
 
+    protected final void appendModel(List<String> args, TaskNodeSpec task) {
+        String model = task.metadata().get("model." + runtime());
+        if (model == null) return;
+        if (!model.matches("[A-Za-z0-9][A-Za-z0-9._/-]{0,95}")) {
+            throw new IllegalArgumentException("invalid model identifier");
+        }
+        args.add("--model");
+        args.add(model);
+    }
+
     protected abstract List<String> command(TaskNodeSpec task, String prompt, Path workingDirectory);
 
     protected void onJsonEvent(

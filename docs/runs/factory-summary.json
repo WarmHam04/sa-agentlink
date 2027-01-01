@@ -1,0 +1,117 @@
+{
+  "live": {
+    "FACTORY": {
+      "seconds": [
+        105.913,
+        131.941,
+        56.0
+      ],
+      "mean": 97.951,
+      "completed": 12,
+      "correct": 12,
+      "agy": 5,
+      "factory_wins": 0,
+      "factory_saved_pct": 0.0,
+      "prediction": {
+        "warm": 10,
+        "mae_seconds": [
+          14.857,
+          20.33,
+          18.995
+        ]
+      }
+    },
+    "FULL": {
+      "seconds": [
+        95.654,
+        134.766,
+        78.987
+      ],
+      "mean": 103.136,
+      "completed": 11,
+      "correct": 11,
+      "agy": 4,
+      "factory_wins": 2,
+      "factory_saved_pct": 5.03,
+      "prediction": {
+        "warm": 8,
+        "mae_seconds": [
+          12.266,
+          14.251,
+          13.283
+        ]
+      }
+    },
+    "LEAST_LOAD": {
+      "seconds": [
+        140.546,
+        130.29,
+        95.496
+      ],
+      "mean": 122.111,
+      "completed": 12,
+      "correct": 12,
+      "agy": 0,
+      "factory_wins": 2,
+      "factory_saved_pct": 19.78,
+      "prediction": {
+        "warm": 10,
+        "mae_seconds": [
+          10.354,
+          7.649,
+          7.141
+        ]
+      }
+    },
+    "NO_WIP": {
+      "seconds": [
+        92.559,
+        104.36,
+        63.596
+      ],
+      "mean": 86.838,
+      "completed": 12,
+      "correct": 12,
+      "agy": 5,
+      "factory_wins": 1,
+      "factory_saved_pct": -12.8,
+      "prediction": {
+        "warm": 9,
+        "mae_seconds": [
+          9.31,
+          13.93,
+          11.917
+        ]
+      }
+    },
+    "NO_DYNAMIC": {
+      "seconds": [
+        112.771,
+        88.636,
+        69.254
+      ],
+      "mean": 90.22,
+      "completed": 12,
+      "correct": 12,
+      "agy": 6,
+      "factory_wins": 2,
+      "factory_saved_pct": -8.57,
+      "prediction": {
+        "warm": 10,
+        "mae_seconds": [
+          8.457,
+          10.892,
+          11.455
+        ]
+      }
+    }
+  },
+  "checkpoint": {
+    "full_bytes": 22078176,
+    "delta_bytes": 606174,
+    "saved_pct": 97.25,
+    "full_ms": 205.424,
+    "delta_ms": 175.005,
+    "restore_ms": 18.979
+  }
+}

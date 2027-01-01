@@ -1,0 +1,60 @@
+{
+  "seconds": 101.41,
+  "tasks": [
+    {
+      "node": "risk",
+      "agent": "codex-cli",
+      "preferred": "codex-cli",
+      "requested": "default",
+      "state": "COMPLETED",
+      "first_working_ms": 21385,
+      "end_ms": 41665,
+      "chars": 63,
+      "mentions_empty": true
+    },
+    {
+      "node": "test",
+      "agent": "agy-cli",
+      "preferred": "agy-cli",
+      "requested": "gemini-4-carbon-medium",
+      "state": "COMPLETED",
+      "first_working_ms": 41665,
+      "end_ms": 101407,
+      "chars": 74,
+      "mentions_empty": true
+    },
+    {
+      "node": "design",
+      "agent": "agy-cli",
+      "preferred": "agy-cli",
+      "requested": "gemini-4-neon-medium",
+      "state": "FAILED",
+      "first_working_ms": 21385,
+      "end_ms": 41665,
+      "chars": 0,
+      "mentions_empty": false
+    },
+    {
+      "node": "plan",
+      "agent": "codex-cli",
+      "preferred": "codex-cli",
+      "requested": "default",
+      "state": "COMPLETED",
+      "first_working_ms": 69,
+      "end_ms": 21385,
+      "chars": 86,
+      "mentions_empty": true
+    },
+    {
+      "node": "review",
+      "agent": null,
+      "preferred": "agy-cli",
+      "requested": "default",
+      "state": "FAILED",
+      "first_working_ms": null,
+      "end_ms": 101407,
+      "chars": 0,
+      "mentions_empty": false
+    }
+  ]
+}

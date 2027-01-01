@@ -24,7 +24,10 @@ jobs:
       - name: Exercise the packaged server without model credentials
         run: |
           python3 -m unittest discover -s demo
-          python3 -m unittest session.test_relay
+          python3 -m unittest session.test_relay session.test_delta
+          python3 demo/contention.py
+          python3 demo/factory_report.py
+          python3 demo/factory_smoke.py
           python3 -m session.exercise
           python3 demo/summarize_trials.py --check > target/summary.json
           python3 demo/run.py

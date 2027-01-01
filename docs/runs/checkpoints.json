@@ -1,0 +1,222 @@
+[
+  {
+    "repo": "mahmoud/boltons",
+    "commit": "d31d821d56c8f7756af9c30a864077f2e5855321",
+    "files": 71,
+    "rows": [
+      {
+        "full_ms": 216.901,
+        "delta_ms": 161.421,
+        "restore_ms": 10.045,
+        "full_bytes": 917366,
+        "delta_bytes": 8266,
+        "identical": true
+      },
+      {
+        "full_ms": 166.019,
+        "delta_ms": 157.04,
+        "restore_ms": 11.633,
+        "full_bytes": 917377,
+        "delta_bytes": 8277,
+        "identical": true
+      },
+      {
+        "full_ms": 163.944,
+        "delta_ms": 157.738,
+        "restore_ms": 10.096,
+        "full_bytes": 917388,
+        "delta_bytes": 8288,
+        "identical": true
+      },
+      {
+        "full_ms": 159.656,
+        "delta_ms": 156.341,
+        "restore_ms": 10.328,
+        "full_bytes": 917399,
+        "delta_bytes": 8299,
+        "identical": true
+      },
+      {
+        "full_ms": 159.705,
+        "delta_ms": 152.994,
+        "restore_ms": 10.953,
+        "full_bytes": 917410,
+        "delta_bytes": 8310,
+        "identical": true
+      },
+      {
+        "full_ms": 158.522,
+        "delta_ms": 153.642,
+        "restore_ms": 12.28,
+        "full_bytes": 917421,
+        "delta_bytes": 8321,
+        "identical": true
+      }
+    ]
+  },
+  {
+    "repo": "more-itertools/more-itertools",
+    "commit": "a49d0c5db3087f8788b0c0c9cf11769e1240850d",
+    "files": 16,
+    "rows": [
+      {
+        "full_ms": 102.83,
+        "delta_ms": 102.051,
+        "restore_ms": 3.256,
+        "full_bytes": 577868,
+        "delta_bytes": 46510,
+        "identical": true
+      },
+      {
+        "full_ms": 100.007,
+        "delta_ms": 103.725,
+        "restore_ms": 2.909,
+        "full_bytes": 577879,
+        "delta_bytes": 46521,
+        "identical": true
+      },
+      {
+        "full_ms": 101.948,
+        "delta_ms": 100.409,
+        "restore_ms": 3.069,
+        "full_bytes": 577890,
+        "delta_bytes": 46532,
+        "identical": true
+      },
+      {
+        "full_ms": 100.691,
+        "delta_ms": 100.411,
+        "restore_ms": 3.657,
+        "full_bytes": 577901,
+        "delta_bytes": 46543,
+        "identical": true
+      },
+      {
+        "full_ms": 102.863,
+        "delta_ms": 101.93,
+        "restore_ms": 3.95,
+        "full_bytes": 577912,
+        "delta_bytes": 46554,
+        "identical": true
+      },
+      {
+        "full_ms": 104.333,
+        "delta_ms": 100.204,
+        "restore_ms": 5.187,
+        "full_bytes": 577923,
+        "delta_bytes": 46565,
+        "identical": true
+      }
+    ]
+  },
+  {
+    "repo": "pallets/click",
+    "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "files": 192,
+    "rows": [
+      {
+        "full_ms": 226.992,
+        "delta_ms": 205.0,
+        "restore_ms": 26.921,
+        "full_bytes": 1125649,
+        "delta_bytes": 19315,
+        "identical": true
+      },
+      {
+        "full_ms": 220.921,
+        "delta_ms": 207.773,
+        "restore_ms": 30.789,
+        "full_bytes": 1125660,
+        "delta_bytes": 19326,
+        "identical": true
+      },
+      {
+        "full_ms": 218.64,
+        "delta_ms": 195.621,
+        "restore_ms": 27.984,
+        "full_bytes": 1125671,
+        "delta_bytes": 19337,
+        "identical": true
+      },
+      {
+        "full_ms": 214.254,
+        "delta_ms": 199.374,
+        "restore_ms": 40.594,
+        "full_bytes": 1125682,
+        "delta_bytes": 19348,
+        "identical": true
+      },
+      {
+        "full_ms": 241.032,
+        "delta_ms": 206.357,
+        "restore_ms": 30.382,
+        "full_bytes": 1125693,
+        "delta_bytes": 19359,
+        "identical": true
+      },
+      {
+        "full_ms": 216.157,
+        "delta_ms": 202.347,
+        "restore_ms": 28.1,
+        "full_bytes": 1125704,
+        "delta_bytes": 19370,
+        "identical": true
+      }
+    ]
+  },
+  {
+    "repo": "pallets/werkzeug",
+    "commit": "8c997aa1b7b7ebdf837be46896f26e1ac5d57ef9",
+    "files": 192,
+    "rows": [
+      {
+        "full_ms": 224.916,
+        "delta_ms": 188.589,
+        "restore_ms": 25.678,
+        "full_bytes": 1058703,
+        "delta_bytes": 26828,
+        "identical": true
+      },
+      {
+        "full_ms": 216.85,
+        "delta_ms": 190.608,
+        "restore_ms": 27.88,
+        "full_bytes": 1058714,
+        "delta_bytes": 26839,
+        "identical": true
+      },
+      {
+        "full_ms": 207.243,
+        "delta_ms": 191.283,
+        "restore_ms": 28.829,
+        "full_bytes": 1058725,
+        "delta_bytes": 26850,
+        "identical": true
+      },
+      {
+        "full_ms": 204.434,
+        "delta_ms": 191.202,
+        "restore_ms": 28.459,
+        "full_bytes": 1058736,
+        "delta_bytes": 26861,
+        "identical": true
+      },
+      {
+        "full_ms": 214.927,
+        "delta_ms": 205.759,
+        "restore_ms": 30.895,
+        "full_bytes": 1058747,
+        "delta_bytes": 26872,
+        "identical": true
+      },
+      {
+        "full_ms": 206.414,
+        "delta_ms": 202.188,
+        "restore_ms": 28.559,
+        "full_bytes": 1058758,
+        "delta_bytes": 26883,
+        "identical": true
+      }
+    ]
+  }
+]

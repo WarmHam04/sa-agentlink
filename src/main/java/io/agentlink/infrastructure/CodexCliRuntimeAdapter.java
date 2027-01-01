@@ -41,6 +41,7 @@ public class CodexCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
                 "codex", "exec", "--json", "--ephemeral", "--sandbox", sandbox,
                 "--skip-git-repo-check", "-C", workingDirectory.toString()
         ));
+        appendModel(command, task);
         command.add("--");
         command.add(prompt);
         return command;

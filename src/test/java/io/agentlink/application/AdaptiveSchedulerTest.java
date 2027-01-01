@@ -104,4 +104,62 @@ class AdaptiveSchedulerTest {
         assertThat(adaptive).isLessThan(Math.min(immediate, alwaysWait));
         assertThat(AdaptiveScheduler.waitPreferred(31000, 1, 90000)).isFalse();
     }
+
+    @Test void factorySplitsOverlappingCallsAndReleasesAfterFailure() {
+        var calls = new ArrayList<String>();
+        var pending = new CompletableFuture<Artifact>();
+        var service = coordinator((a, id, t, inputs, sink) -> {
+            calls.add(a.id());
+            if (calls.size() == 1) return pending;
+            if (calls.size() == 3) throw new IllegalStateException("sync failure");
+            return CompletableFuture.completedFuture(artifact(id));
+        });
+        service.policy = AdaptiveScheduler.Policy.FACTORY;
+        for (String key : List.of("one", "two", "three", "four")) {
+            service.create(new CreateWorkflowCommand(key, key, List.of(
+                    new TaskNodeSpec("work", "coding", "analyze", List.of()))));
+            if (key.equals("two")) pending.complete(artifact(key));
+        }
+        assertThat(calls).containsExactly("cold", "warm", "cold", "cold");
+    }
+
+    @Test void modelsAndTenantsHaveIndependentClippedEstimates() {
+        var h = new LatencyHistory();
+        h.record("x","a","coding/m",100000);
+        assertThat(h.adaptive("x","a","coding/m",100)).isEqualTo(170);
+        assertThat(h.adaptive("x","a","coding/n",100)).isEqualTo(100);
+        assertThat(h.adaptive("y","a","coding/m",100)).isEqualTo(100);
+        for (int i=0; i<21; i++) h.record("x","a","coding/m",50);
+        assertThat(h.adaptive("x","a","coding/m",100)).isEqualTo(50);
+    }
+
+    @Test void runtimeAliasesShareReservationsWithIdempotentRelease() {
+        var load = new DispatchLoad();
+        var first = new AgentCard("a","one","process://agy","1",List.of(new AgentSkill("coding","code")),true,0);
+        var second = new AgentCard("b","two","process://agy","1",first.skills(),true,0);
+        var release = load.reserve(first);
+        var last = load.reserve(second);
+        release.run();
+        release.run();
+        assertThat(load.count(first)).isOne();
+        last.run();
+        assertThat(load.count(second)).isZero();
+    }
+
+    @Test void ablationsChangeOnlyTheRequestedCostComponent() {
+        var w = new Workflow("trial", "score", List.of(
+                new TaskNodeSpec("job","coding","review",List.of(),Map.of("estimateMs","100","model.codex","m"))));
+        var t = w.task("job");
+        var a = new AgentCard("a","one","process://codex","1",List.of(new AgentSkill("coding","code")),true,0);
+        var load = new DispatchLoad();
+        var history = new LatencyHistory();
+        history.record(w.tenantId(),a.id(),"coding/m",300);
+        load.reserve(a);
+        assertThat(load.score(w,t,a,true,AdaptiveScheduler.Policy.FACTORY,history)).isEqualTo(297);
+        assertThat(load.score(w,t,a,true,AdaptiveScheduler.Policy.NO_WIP,history)).isEqualTo(170);
+        assertThat(load.score(w,t,a,true,AdaptiveScheduler.Policy.NO_DYNAMIC,history)).isEqualTo(175);
+        assertThat(load.score(w,t,a,true,AdaptiveScheduler.Policy.FULL,history)).isEqualTo(100);
+        for (int i = 0; i < 8; i++) load.reserve(a);
+        assertThat(load.score(w,t,a,true,AdaptiveScheduler.Policy.FACTORY,history)).isEqualTo(680);
+    }
 }

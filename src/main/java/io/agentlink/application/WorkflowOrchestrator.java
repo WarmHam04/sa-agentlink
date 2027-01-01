@@ -44,6 +44,8 @@ public class WorkflowOrchestrator {
 
     @Value("${agentlink.scheduler.policy:FULL}")
     AdaptiveScheduler.Policy policy = AdaptiveScheduler.Policy.FULL;
+    private final DispatchLoad pressure = new DispatchLoad();
+    java.util.function.LongSupplier schedulerClock = System::nanoTime;
     private final LatencyHistory history = new LatencyHistory();
 
     private final AgentDirectory directory;
@@ -358,17 +360,30 @@ public class WorkflowOrchestrator {
         dependencies.forEach(future -> inputs.add(future.join()));
 
         Set<String> triedAgents = Collections.newSetFromMap(new ConcurrentHashMap<>());
-        AgentCard firstCore = selectNextCore(workflow, task, triedAgents)
-                .orElseThrow(() -> new IllegalStateException(
-                        "no healthy agent supports skill: " + task.spec().skill()
-                ));
-        if (schedulerSlots > 0) {
-            publish(task, "scheduler/select " + firstCore.id() + " affinityPct="
-                    + AdaptiveScheduler.affinity(workflow, task, firstCore, policy)
-                    + (policy == AdaptiveScheduler.Policy.LEAST_LOAD ? " loadPct=" : " costMs=")
-                    + AdaptiveScheduler.cost(workflow, task, firstCore, false, policy, history));
+        AgentCard firstCore;
+        Runnable release;
+        int prior;
+        long score;
+        synchronized (pressure) {
+            firstCore = selectNextCore(workflow, task, triedAgents)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "no healthy agent supports skill: " + task.spec().skill()));
+            prior = pressure.count(firstCore);
+            score = pressure.score(workflow, task, firstCore, false, policy, history);
+            release = pressure.reserve(firstCore);
         }
-        return attemptOnCore(workflow, task, List.copyOf(inputs), firstCore, initialHandoff, triedAgents);
+        try {
+            if (schedulerSlots > 0) {
+                publish(task, "scheduler/select " + firstCore.id() + " affinityPct="
+                        + AdaptiveScheduler.affinity(workflow, task, firstCore, policy)
+                        + (policy == AdaptiveScheduler.Policy.LEAST_LOAD ? " loadPct=" : " costMs=")
+                        + score + " inFlight=" + prior);
+            }
+            return attemptOnCore(workflow, task, List.copyOf(inputs), firstCore, initialHandoff, triedAgents, release);
+        } catch (RuntimeException | Error ex) {
+            release.run();
+            throw ex;
+        }
     }
 
     private CompletableFuture<Artifact> attemptOnCore(
@@ -377,12 +392,13 @@ public class WorkflowOrchestrator {
             List<Artifact> inputs,
             AgentCard agent,
             HandoffSnapshot handoff,
-            Set<String> triedAgents
+            Set<String> triedAgents, Runnable release
     ) {
         boolean firstAttempt = triedAgents.isEmpty();
         triedAgents.add(agent.id());
         synchronized (workflow) {
             if (task.state().terminal()) {
+                release.run();
                 return CompletableFuture.failedFuture(new IllegalStateException("task already terminal"));
             }
             task.assign(agent.id());
@@ -397,7 +413,7 @@ public class WorkflowOrchestrator {
             }
         }
 
-        long started = System.nanoTime();
+        long started = schedulerClock.getAsLong();
         CompletableFuture<Artifact> invocation;
         try (Scope ignored = telemetry.startTask(
                 task.contextId(), task.id(), task.spec().nodeId(), task.spec().skill(), agent
@@ -419,6 +435,7 @@ public class WorkflowOrchestrator {
 
         CompletableFuture<Artifact> outcome = new CompletableFuture<>();
         invocation.handle((artifact, failure) -> {
+            release.run();
             if (failure == null) {
                 try {
                     synchronized (workflow) {
@@ -428,8 +445,9 @@ public class WorkflowOrchestrator {
                         }
                         task.complete(artifact);
                         if (schedulerSlots > 0 && handoff == null) {
-                            history.record(workflow.tenantId(), agent.id(), task.spec().skill(),
-                                    Duration.ofNanos(System.nanoTime() - started).toMillis());
+                            long elapsed = Duration.ofNanos(schedulerClock.getAsLong() - started).toMillis();
+                            history.record(workflow.tenantId(), agent.id(), task.spec().skill(), elapsed);
+                            history.record(workflow.tenantId(), agent.id(), AdaptiveScheduler.profile(task, agent), elapsed);
                         }
                         telemetry.endTask(task.id(), TaskState.COMPLETED, null);
                         taskCompleted.increment();
@@ -460,8 +478,8 @@ public class WorkflowOrchestrator {
                                 Instant.now()
                         );
                         long waitMs = cooldown.toMillis();
-                        long local = AdaptiveScheduler.cost(workflow, task, agent, true, policy, history);
-                        long remote = AdaptiveScheduler.cost(workflow, task, backup.get(), false, policy, history);
+                        long local = pressure.score(workflow, task, agent, true, policy, history);
+                        long remote = pressure.score(workflow, task, backup.get(), false, policy, history);
                         boolean wait = schedulerSlots > 0 && policy != AdaptiveScheduler.Policy.LEAST_LOAD && firstAttempt
                                 && AdaptiveScheduler.waitPreferred(waitMs, local, remote);
                         if (schedulerSlots > 0 && policy == AdaptiveScheduler.Policy.LEAST_LOAD) {
@@ -485,7 +503,13 @@ public class WorkflowOrchestrator {
                             publish(task, "runtime/" + quotaTrap.runtime() + "/quota.exhausted: "
                                     + agent.id() + " cooled down for " + cooldown
                                     + "; migrating with logical PCB to " + next.id());
-                            return attemptOnCore(workflow, task, inputs, next, snapshot, triedAgents);
+                            Runnable resumeRelease = pressure.reserve(next);
+                            try {
+                                return attemptOnCore(workflow, task, inputs, next, snapshot, triedAgents, resumeRelease);
+                            } catch (RuntimeException | Error ex) {
+                                resumeRelease.run();
+                                throw ex;
+                            }
                         })
                                 .whenComplete((resumedArtifact, resumedFailure) -> {
                                     if (resumedFailure == null) {
@@ -546,7 +570,7 @@ public class WorkflowOrchestrator {
                         .filter(a -> a.supports(skill) && !triedAgents.contains(a.id()))
                         .filter(a -> !directory.isCoolingDown(tenantId, a.id()))
                         .min(java.util.Comparator.<AgentCard>comparingLong(a ->
-                                AdaptiveScheduler.cost(workflow, task, a, false, policy, history))
+                                pressure.score(workflow, task, a, false, policy, history))
                                 .thenComparingInt(AgentCard::load).thenComparing(AgentCard::id));
             }
             return directory.selectExcluding(tenantId, skill, triedAgents);
