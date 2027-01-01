@@ -7,17 +7,19 @@ The orchestration core depends on portable Agent-to-Agent semantics, not on a pr
 ```text
 REST / SSE / inbound A2A
             |
-   WorkflowOrchestrator -------- AgentLinkTelemetry
-      |       |       |                 |
-      |       |       |                 `-- OTLP / W3C trace context
-      |       |       `-- AgentInvoker -- RuntimeAdapter[]
+   WorkflowOrchestrator ---------------- AgentLinkTelemetry
+      |       |       |                         |
+      |       |       |                         `-- OTLP / W3C trace context
+      |       |       |-- WorkspaceStateInspector -> HandoffSnapshot (Logical PCB)
+      |       |       `-- AgentInvoker -- RuntimeAdapter[] + QuotaSignalClassifier
       |       |                            |-- Codex / Gemini / Claude / agy CLI
-      |       |                            `-- remote A2A blocking or SSE
+      |       |                            `-- remote A2A blocking or SSE (HTTP 429 aware)
       |       |
-      |       `-- AgentDirectory -------- PostgreSQL Registry + Skill index
+      |       `-- AgentDirectory -------- PostgreSQL Registry + Skill & Cooldown index
       |
       `-- WorkflowStore ----------------- snapshot + normalized Task index
               |                           optimistic version + fenced lease
+              |-- WorkflowRecoveryService (fail-safe or DAG checkpoint resume)
               `-- TaskEventBus ---------- ordered SSE replay + Outbox
                                                    |
                                       Webhook / Kafka / RocketMQ
@@ -27,11 +29,29 @@ REST / SSE / inbound A2A
 
 - **AgentCard** identifies an opaque Agent, transport endpoint, streaming capability, health, load, and Skills.
 - **Workflow** groups related work under a Context and owns an optimistic version.
-- **TaskNodeSpec** defines Skill, instruction, dependencies, and adapter metadata.
+- **TaskNodeSpec** defines Skill, instruction, dependencies, fallback policy, and adapter metadata.
 - **AgentTask** enforces state transitions and owns one resulting Artifact.
 - **Artifact** is the data dependency passed between Task nodes.
+- **HandoffSnapshot** is the portable "Logical PCB" transferred when an in-flight Task migrates across heterogeneous runtime cores or resumes from a durable checkpoint.
 - **TaskEvent** is the durable externally streamed status record.
 - **RuntimeEvent** normalizes provider progress without leaking provider objects into orchestration.
+
+## Heterogeneous multi-core scheduling and Logical PCB handoff
+
+AgentLink models heterogeneous runtimes (`codex`, `agy`, `claude`, `gemini`, and remote HTTP A2A services) as execution cores managed by an OS-style scheduler:
+
+- **Tasks and Workflows** correspond to scheduled thread groups / DAG processes.
+- **Runtimes** correspond to heterogeneous cores with distinct capabilities, load weights, and provider quota windows (for example, a 5-hour Codex CLI usage window).
+- **Quota traps and core cooldown**: when a core hits a usage-window ceiling or HTTP `429` (`usage_limit_reached`, `5-hour`, `quota exceeded`, `rate_limit_exceeded`), `QuotaSignalClassifier` raises `AgentQuotaExhaustedException` from provider JSON error frames or a bounded, secret-redacted `stderr` tail. `RoutingAgentInvoker` immediately aborts same-core retries instead of re-dispatching onto an exhausted core. `WorkflowOrchestrator` places that core into cooldown in `AgentDirectory` (`cooldown_until` in memory or PostgreSQL `V8__agent_cooldown.sql`) for the parsed reset duration or configured `agentlink.runtimes.quota-cooldown` (default `PT5H`). Subsequent tasks automatically bypass the cooling-down core until its window expires.
+- **Why vendor registers are opaque, and how the Logical PCB works**: unlike homogeneous CPU cores sharing one instruction set and readable registers, commercial Agent runtimes do not expose internal Chain-of-Thought, KV caches, or private cloud session state across vendors. Continuation therefore relies on durable and shared state packaged into `HandoffSnapshot`:
+  1. **Logical program counter**: DAG topological completion state plus bounded sanitized JSONL step breadcrumbs (`completedSteps`, such as `item.completed(file_change)`) emitted prior to the quota trap;
+  2. **Shared memory**: immutable upstream `Artifact`s already persisted in `WorkflowStore`, which are never recomputed;
+  3. **Shared filesystem**: objective on-disk progress inside the validated `workingDirectory`, captured by `WorkspaceStateInspector` (`git status --short` and `git diff --stat`, or bounded modified-file metadata) and mounted into the backup core (for example, `agy --add-dir <workingDirectory> --mode accept-edits`).
+
+Failover policy is explicit per `TaskNodeSpec`:
+
+- Skill-routed nodes (`agentId` omitted) automatically fail over across healthy, non-cooled-down cores supporting the Skill in load order.
+- Pinned nodes (`agentId` set) fail over when `fallbackAgents` (comma-separated priority list, e.g., `"agy-cli"`) or `failover: "auto"` is configured; strictly pinned nodes without fallback fail deterministically so contract tests never mask broken credentials.
 
 ## DAG execution
 
@@ -46,7 +66,10 @@ PostgreSQL stores two complementary Workflow representations:
 
 A write compares the expected snapshot version. Execution additionally requires a live row in `agentlink_workflow_lease` whose owner and fencing token match. Lease acquisition increments the fencing token; renewal never changes it. This prevents a paused or partitioned coordinator from overwriting a newer owner after its lease expires.
 
-Terminal completion releases the lease. Startup recovery must acquire a lease before converting interrupted Tasks to `FAILED`. The system deliberately does not blindly replay external Agent calls because their side effects may not be idempotent.
+Terminal completion releases the lease. Startup recovery (`WorkflowRecoveryService`) acquires a fenced lease before touching non-terminal Workflows and supports two explicit strategies via `agentlink.persistence.recovery-strategy`:
+
+- `fail` (conservative default): marks interrupted non-terminal Tasks `FAILED` rather than blindly re-invoking external Agents whose side effects may not be idempotent.
+- `checkpoint` (DAG checkpoint resume): preserves all `COMPLETED` upstream Tasks and their persisted `Artifact`s with zero re-execution, resets interrupted `WORKING` Tasks with a `coordinator_restart` `HandoffSnapshot` containing current workspace state, and schedules remaining downstream Tasks under the new lease.
 
 Every durable resource carries a tenant ID. Workflow/Task lookup and event replay require the caller tenant, and Outbox/DLQ administration filters by the same boundary. Agent registrations are tenant-private unless registered as `_system`, which is reserved for coordinator-owned shared runtimes.
 

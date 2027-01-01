@@ -2,6 +2,7 @@ package io.agentlink.application;
 
 import io.agentlink.domain.TaskEvent;
 import io.agentlink.domain.TaskState;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -17,6 +18,8 @@ public class WorkflowRecoveryService implements ApplicationRunner {
     private final WorkflowStore store;
     private final TaskEventBus eventBus;
     private final boolean enabled;
+    private final String recoveryStrategy;
+    private final WorkflowOrchestrator orchestrator;
     private final WorkflowLeaseManager leaseManager;
     private final String instanceId;
     private final Duration leaseTtl;
@@ -26,7 +29,22 @@ public class WorkflowRecoveryService implements ApplicationRunner {
             WorkflowStore store,
             TaskEventBus eventBus,
             WorkflowLeaseManager leaseManager,
+            boolean enabled,
+            String instanceId,
+            Duration leaseTtl,
+            TenantControlPlane tenantControlPlane
+    ) {
+        this(store, eventBus, leaseManager, enabled, "fail", null, instanceId, leaseTtl, tenantControlPlane);
+    }
+
+    @Autowired
+    public WorkflowRecoveryService(
+            WorkflowStore store,
+            TaskEventBus eventBus,
+            WorkflowLeaseManager leaseManager,
             @Value("${agentlink.persistence.fail-interrupted-on-startup:true}") boolean enabled,
+            @Value("${agentlink.persistence.recovery-strategy:fail}") String recoveryStrategy,
+            WorkflowOrchestrator orchestrator,
             @Value("${agentlink.cluster.instance-id:${random.uuid}}") String instanceId,
             @Value("${agentlink.cluster.workflow-lease-ttl:PT30S}") Duration leaseTtl,
             TenantControlPlane tenantControlPlane
@@ -34,6 +52,8 @@ public class WorkflowRecoveryService implements ApplicationRunner {
         this.store = store;
         this.eventBus = eventBus;
         this.enabled = enabled;
+        this.recoveryStrategy = recoveryStrategy == null ? "fail" : recoveryStrategy.trim();
+        this.orchestrator = orchestrator;
         this.leaseManager = leaseManager;
         this.instanceId = instanceId;
         this.leaseTtl = leaseTtl;
@@ -42,6 +62,24 @@ public class WorkflowRecoveryService implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        if ("checkpoint".equalsIgnoreCase(recoveryStrategy) && orchestrator != null) {
+            store.findNonTerminal().forEach(workflow -> {
+                WorkflowLease lease = leaseManager.acquire(workflow.contextId(), instanceId, leaseTtl).orElse(null);
+                if (lease == null) {
+                    return;
+                }
+                try {
+                    tenantControlPlane.renewWorkflow(
+                            workflow.tenantId(), workflow.contextId(), leaseTtl.multipliedBy(2)
+                    );
+                    orchestrator.resumeFromCheckpoint(workflow, lease);
+                } catch (RuntimeException failure) {
+                    leaseManager.release(lease);
+                    throw failure;
+                }
+            });
+            return;
+        }
         if (!enabled) {
             return;
         }

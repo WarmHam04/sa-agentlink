@@ -42,7 +42,8 @@ class JdbcPersistenceIntegrationTest {
                 new ClassPathResource("db/migration/V4__agent_streaming_capability.sql"),
                 new ClassPathResource("db/migration/V5__outbox_claims.sql"),
                 new ClassPathResource("db/migration/V6__tenant_control_plane.sql"),
-                new ClassPathResource("db/migration/V7__outbox_dead_letter.sql")
+                new ClassPathResource("db/migration/V7__outbox_dead_letter.sql"),
+                new ClassPathResource("db/migration/V8__agent_cooldown.sql")
         )
                 .execute(dataSource);
         jdbcTemplate = new JdbcTemplate(dataSource);
@@ -319,5 +320,137 @@ class JdbcPersistenceIntegrationTest {
         return new TaskEvent(
                 0L, "persistent-context", taskId, "analysis", state, message, null, Instant.now()
         );
+    }
+
+    @Test
+    void coolsDownExhaustedAgentsInJdbcRegistryAndRecoversAfterCooldownExpires() {
+        JdbcAgentDirectory node = new JdbcAgentDirectory(jdbcTemplate, "instance-a", Duration.ofSeconds(30));
+        node.register(new io.agentlink.domain.AgentCard(
+                "codex-cli@instance-a", "Codex", "process://codex", "cli-jsonl-v1",
+                List.of(new io.agentlink.domain.AgentSkill("coding", "coding")), true, 10
+        ));
+        node.register(new io.agentlink.domain.AgentCard(
+                "agy-cli@instance-a", "Agy", "process://agy", "cli-jsonl-v1",
+                List.of(new io.agentlink.domain.AgentSkill("coding", "coding")), true, 35
+        ));
+
+        assertThat(node.select("coding")).map(io.agentlink.domain.AgentCard::id)
+                .contains("codex-cli@instance-a");
+
+        assertThat(node.cooldown("_default", "codex-cli@instance-a", Duration.ofHours(5), "5h quota exhausted"))
+                .isTrue();
+        assertThat(node.isCoolingDown("_default", "codex-cli@instance-a")).isTrue();
+        assertThat(node.findById("codex-cli@instance-a")).isEmpty();
+        assertThat(node.select("coding")).map(io.agentlink.domain.AgentCard::id)
+                .contains("agy-cli@instance-a");
+
+        jdbcTemplate.update(
+                "UPDATE agentlink_agent_registry SET cooldown_until = ? WHERE agent_id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), "codex-cli@instance-a"
+        );
+        assertThat(node.isCoolingDown("_default", "codex-cli@instance-a")).isFalse();
+        assertThat(node.select("coding")).map(io.agentlink.domain.AgentCard::id)
+                .contains("codex-cli@instance-a");
+    }
+
+    @Test
+    void resumesInterruptedDagFromCheckpointWithoutReExecutingCompletedUpstreamNodes() {
+        JdbcWorkflowStore store = new JdbcWorkflowStore(jdbcTemplate, objectMapper);
+        JdbcTaskEventBus eventBus = new JdbcTaskEventBus(jdbcTemplate, objectMapper);
+        JdbcWorkflowLeaseManager leases = new JdbcWorkflowLeaseManager(jdbcTemplate);
+        JdbcTenantControlPlane controlPlane = new JdbcTenantControlPlane(
+                jdbcTemplate, "local", 600, 10000, 100, Duration.ofMinutes(15)
+        );
+        JdbcAgentDirectory directory = new JdbcAgentDirectory(jdbcTemplate, "recovery-node", Duration.ofSeconds(30));
+        directory.register(new io.agentlink.domain.AgentCard(
+                "agy-cli@recovery-node", "Agy", "process://agy", "cli-jsonl-v1",
+                List.of(new io.agentlink.domain.AgentSkill("coding", "coding")), true, 20
+        ));
+
+        long epoch = controlPlane.admitWorkflow("_default", "checkpoint-context");
+        Workflow workflow = new Workflow(
+                "_default", epoch, "checkpoint-context", "three-stage pipeline",
+                List.of(
+                        new TaskNodeSpec("plan", "coding", "produce plan", List.of(), Map.of()),
+                        new TaskNodeSpec("implement", "coding", "write patch", List.of("plan"), Map.of()),
+                        new TaskNodeSpec("verify", "coding", "verify patch", List.of("implement"), Map.of())
+                )
+        );
+        store.saveIfAbsent(workflow);
+
+        var planTask = workflow.task("plan");
+        planTask.assign("codex-cli@old-node");
+        planTask.transition(TaskState.WORKING, null);
+        planTask.complete(new Artifact(
+                "plan-artifact", planTask.id(), "plan-artifact", "text/plain", "APPROVED_PLAN_V1", Map.of(), Instant.now()
+        ));
+
+        var implementTask = workflow.task("implement");
+        implementTask.assign("codex-cli@old-node");
+        implementTask.transition(TaskState.WORKING, null);
+        store.save(workflow);
+
+        java.util.concurrent.atomic.AtomicInteger planCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<io.agentlink.domain.HandoffSnapshot> resumeHandoff =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        io.agentlink.application.AgentInvoker invoker = new io.agentlink.application.AgentInvoker() {
+            @Override
+            public java.util.concurrent.CompletionStage<Artifact> invoke(
+                    io.agentlink.domain.AgentCard agent,
+                    String taskId,
+                    TaskNodeSpec task,
+                    List<Artifact> inputs,
+                    java.util.function.Consumer<io.agentlink.domain.RuntimeEvent> eventSink
+            ) {
+                return invoke(agent, taskId, task, inputs, null, eventSink);
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Artifact> invoke(
+                    io.agentlink.domain.AgentCard agent,
+                    String taskId,
+                    TaskNodeSpec task,
+                    List<Artifact> inputs,
+                    io.agentlink.domain.HandoffSnapshot handoff,
+                    java.util.function.Consumer<io.agentlink.domain.RuntimeEvent> eventSink
+            ) {
+                if (task.nodeId().equals("plan")) {
+                    planCalls.incrementAndGet();
+                }
+                if (task.nodeId().equals("implement")) {
+                    resumeHandoff.set(handoff);
+                }
+                String joined = inputs.stream().map(Artifact::content).reduce((a, b) -> a + "->" + b).orElse("");
+                return java.util.concurrent.CompletableFuture.completedFuture(new Artifact(
+                        UUID.randomUUID().toString(), taskId, task.nodeId() + "-artifact",
+                        "text/plain", task.nodeId() + "(" + joined + ")", Map.of("agentId", agent.id()), Instant.now()
+                ));
+            }
+        };
+
+        io.agentlink.application.WorkflowOrchestrator orchestrator = new io.agentlink.application.WorkflowOrchestrator(
+                directory, invoker, store, eventBus, new io.agentlink.application.WorkflowValidator(),
+                Runnable::run, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),
+                leases, new AgentLinkTelemetry(io.opentelemetry.api.OpenTelemetry.noop()),
+                controlPlane, new WorkspaceStateInspector(null),
+                "recovery-node", Duration.ofSeconds(30), Duration.ofHours(5)
+        );
+
+        new WorkflowRecoveryService(
+                store, eventBus, leases, true, "checkpoint", orchestrator,
+                "recovery-node", Duration.ofSeconds(30), controlPlane
+        ).run(null);
+
+        Workflow resumed = store.find("checkpoint-context").orElseThrow();
+        assertThat(planCalls).hasValue(0);
+        assertThat(resumed.task("plan").state()).isEqualTo(TaskState.COMPLETED);
+        assertThat(resumed.task("implement").state()).isEqualTo(TaskState.COMPLETED);
+        assertThat(resumed.task("implement").artifact().content()).isEqualTo("implement(APPROVED_PLAN_V1)");
+        assertThat(resumed.task("verify").state()).isEqualTo(TaskState.COMPLETED);
+        assertThat(resumed.task("verify").artifact().content()).isEqualTo("verify(implement(APPROVED_PLAN_V1))");
+        assertThat(resumeHandoff.get()).isNotNull();
+        assertThat(resumeHandoff.get().previousAgentId()).isEqualTo("codex-cli@old-node");
+        assertThat(resumeHandoff.get().interruptionReason()).isEqualTo("coordinator_restart");
     }
 }

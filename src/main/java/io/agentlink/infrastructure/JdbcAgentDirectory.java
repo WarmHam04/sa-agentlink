@@ -87,6 +87,12 @@ public class JdbcAgentDirectory implements AgentDirectory {
 
     @Override
     public Optional<AgentCard> select(String tenantId, String skill) {
+        return selectExcluding(tenantId, skill, java.util.Set.of());
+    }
+
+    @Override
+    public Optional<AgentCard> selectExcluding(String tenantId, String skill, java.util.Set<String> excludedAgentIds) {
+        java.util.Set<String> excluded = excludedAgentIds == null ? java.util.Set.of() : excludedAgentIds;
         return queryAccessible(
                 """
                 SELECT DISTINCT a.*
@@ -95,11 +101,12 @@ public class JdbcAgentDirectory implements AgentDirectory {
                 WHERE LOWER(s.skill_name) = LOWER(?) AND a.healthy = TRUE
                   AND (a.tenant_id = ? OR a.tenant_id = '_system')
                   AND a.lease_until > CURRENT_TIMESTAMP
+                  AND (a.cooldown_until IS NULL OR a.cooldown_until <= CURRENT_TIMESTAMP)
                   AND (a.owner_instance_id = ? OR a.endpoint LIKE 'http://%' OR a.endpoint LIKE 'https://%')
                 ORDER BY a.load_value, a.agent_id
                 """,
                 skill, tenantId, instanceId
-        ).stream().findFirst();
+        ).stream().filter(agent -> !excluded.contains(agent.id())).findFirst();
     }
 
     @Override
@@ -113,11 +120,47 @@ public class JdbcAgentDirectory implements AgentDirectory {
                 """
                 SELECT a.* FROM agentlink_agent_registry a
                 WHERE a.agent_id = ? AND a.healthy = TRUE AND a.lease_until > CURRENT_TIMESTAMP
+                  AND (a.cooldown_until IS NULL OR a.cooldown_until <= CURRENT_TIMESTAMP)
                   AND (a.tenant_id = ? OR a.tenant_id = '_system')
                   AND (a.owner_instance_id = ? OR a.endpoint LIKE 'http://%' OR a.endpoint LIKE 'https://%')
                 """,
                 agentId, tenantId, instanceId
         ).stream().findFirst();
+    }
+
+    @Override
+    public boolean cooldown(String tenantId, String agentId, Duration duration, String reason) {
+        if (duration == null || duration.isNegative() || duration.isZero()) {
+            return false;
+        }
+        Instant now = databaseNow();
+        return jdbcTemplate.update(
+                """
+                UPDATE agentlink_agent_registry
+                SET cooldown_until = ?, cooldown_reason = ?, revision = revision + 1, updated_at = ?
+                WHERE agent_id = ?
+                  AND (tenant_id = ? OR tenant_id = '_system')
+                  AND lease_until > ?
+                  AND (owner_instance_id = ? OR endpoint LIKE 'http://%' OR endpoint LIKE 'https://%')
+                """,
+                Timestamp.from(now.plus(duration)), reason, Timestamp.from(now),
+                agentId, tenantId, Timestamp.from(now), instanceId
+        ) == 1;
+    }
+
+    @Override
+    public boolean isCoolingDown(String tenantId, String agentId) {
+        Integer count = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM agentlink_agent_registry a
+                WHERE a.agent_id = ?
+                  AND (a.tenant_id = ? OR a.tenant_id = '_system')
+                  AND a.lease_until > CURRENT_TIMESTAMP
+                  AND a.cooldown_until IS NOT NULL AND a.cooldown_until > CURRENT_TIMESTAMP
+                """,
+                Integer.class, agentId, tenantId
+        );
+        return count != null && count > 0;
     }
 
     @Override

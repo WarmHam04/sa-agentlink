@@ -1,0 +1,34 @@
+{
+  "goal": "Implement two-step token bucket fix in a shared Git repository with automatic 5h quota failover from Codex CLI to Antigravity CLI and cross-language Python HTTP A2A verification.",
+  "nodes": [
+    {
+      "nodeId": "spec",
+      "skill": "analysis",
+      "instruction": "Emit the invariant contract for rate_limiter.py: step1_clamp_tokens=true and step2_refill_floor=true.",
+      "dependsOn": [],
+      "metadata": {}
+    },
+    {
+      "nodeId": "implement",
+      "skill": "coding",
+      "instruction": "In rate_limiter.py inside the current working directory, ensure STEP1_CLAMP_TOKENS = True and STEP2_REFILL_FLOOR = True while keeping allow_request() passing self_check(). Return strictly one JSON object: {\"step1\": true, \"step2\": true, \"self_check\": \"PASS\"}.",
+      "dependsOn": ["spec"],
+      "metadata": {
+        "agentId": "codex-cli",
+        "fallbackAgents": "agy-cli",
+        "workingDirectory": "repo",
+        "sandbox": "workspace-write",
+        "mode": "accept-edits"
+      }
+    },
+    {
+      "nodeId": "audit",
+      "skill": "patch-audit",
+      "instruction": "Audit the upstream implementation artifact and confirm cross-runtime handoff integrity.",
+      "dependsOn": ["implement"],
+      "metadata": {
+        "agentId": "py-stategraph-a2a"
+      }
+    }
+  ]
+}

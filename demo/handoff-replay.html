@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentLink · 异构切核与逻辑 PCB 续跑回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#132636;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 24px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #cbd5dd;padding-bottom:16px}small,code,time{font:13px/1.6 ui-monospace,monospace;color:#466072}
+header b{letter-spacing:2px}header b:before{content:'◈';font-size:20px;margin-right:9px;color:#00765f}
+h1{font-size:clamp(24px,3.6vw,34px);letter-spacing:-.8px;margin:22px 0 6px}p{margin:0 0 16px;color:#526674}
+section,article{border:1px solid #dce3e8;border-radius:14px;background:white;padding:18px 20px}
+section{margin:12px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}article{border-top:4px solid var(--ink)}
+h2{font-size:16px;margin:0}article b{display:block;font-size:22px;margin:8px 0;color:var(--ink)}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font:12px/1.5 ui-monospace,monospace;background:#eef3f6;color:#274456}
+.badge.trap{background:#fdecea;color:#b42318}.badge.ok{background:#e6f4ea;color:#137333}
+.pcb{background:#f8fafb;border:1px dashed #9fb3c2;border-radius:10px;padding:12px 14px;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;color:#1c3547}
+button{white-space:nowrap;cursor:pointer;background:#143649;color:white;border:0;border-radius:8px;padding:9px 16px;font-weight:600}
+button.alt{background:#e7edf2;color:#193848}input{width:100%;accent-color:#00765f;cursor:pointer}
+.lane{height:28px;position:relative;background:repeating-linear-gradient(90deg,#e9eff2 0 1px,transparent 1px 25%),#f6f8fa;border-radius:6px;flex:1;overflow:hidden}
+.row{margin:10px 0}.label{width:158px;font-size:14px}.bar{position:absolute;height:100%;border-radius:5px;color:white;text-align:center;white-space:nowrap;font:12px/28px ui-monospace,monospace;padding:0 6px}
+nav{margin:16px 0 2px}time{min-width:74px;text-align:right}#log{height:185px;overflow:auto;background:#142b39;border-radius:10px;padding:12px 16px;white-space:pre;color:#c2e3df;font:13px/1.7 ui-monospace,monospace}
+footer{color:#607584;margin:12px 0;font-size:13px}
+@media(max-width:760px){main{padding:12px}.grid{grid-template-columns:1fr}.label{width:105px;font-size:12px}}
+</style>
+<main>
+<header><b>AGENTLINK</b><small>HETEROGENEOUS CORE HANDOFF &nbsp; / &nbsp; 离线交互回放</small></header>
+<h1>Codex 5h 额度中断 → 逻辑 PCB 现场保护 → Antigravity 无缝续跑</h1>
+<p>模拟异构多核调度：Core 0 (Codex CLI) 完成共享仓库第 1 步修改后触发 5 小时配额陷阱中断并进入冷却；调度器提取工作区 Git 状态与已完成步骤生成逻辑 PCB（HandoffSnapshot），热切至 Core 1 (Antigravity CLI) 接着完成第 2 步，最后由 Core 2 (Python 状态图 HTTP A2A 节点) 流式验收。</p>
+
+<div class="grid">
+  <article style="--ink:#b42318">
+    <div class="row"><small>CORE 0 · process://codex</small><span class="badge trap" id="c0-badge">READY</span></div>
+    <h2>OpenAI Codex CLI</h2>
+    <b id="c0-state">待调度</b>
+    <small id="c0-desc">主编码核（负载权重 20）</small>
+  </article>
+  <article style="--ink:#00796c">
+    <div class="row"><small>CORE 1 · process://agy</small><span class="badge" id="c1-badge">STANDBY</span></div>
+    <h2>Google Antigravity CLI</h2>
+    <b id="c1-state">热备就绪</b>
+    <small id="c1-desc">--add-dir 共享工作区 · accept-edits</small>
+  </article>
+  <article style="--ink:#2157ae">
+    <div class="row"><small>CORE 2 · http://a2a/stream</small><span class="badge" id="c2-badge">DISCOVERED</span></div>
+    <h2>Python StateGraph A2A</h2>
+    <b id="c2-state">等待产物</b>
+    <small id="c2-desc">跨语言 HTTP A2A + SSE 独立审计</small>
+  </article>
+</div>
+
+<section>
+  <div class="row"><h2>异构核执行时间轴</h2><small id="clock"></small></div>
+  <div class="row"><span class="label">01 契约生成 (spec)</span><div class="lane"><div class="bar" id="b-spec" style="background:#5c6f7e;left:0%">local</div></div><time id="t-spec"></time></div>
+  <div class="row"><span class="label">02 编码续跑 (implement)</span><div class="lane"><div class="bar" id="b-codex" style="background:#b42318;left:6%">codex (Step 1 → ⚡5h Trap)</div><div class="bar" id="b-agy" style="background:#00796c;left:46%">agy (PCB Resume → Step 2)</div></div><time id="t-impl"></time></div>
+  <div class="row"><span class="label">03 跨框架审计 (audit)</span><div class="lane"><div class="bar" id="b-audit" style="background:#2157ae;left:78%">Python A2A SSE</div></div><time id="t-audit"></time></div>
+  <nav><button id="play">重播</button><input type="range" min="0" value="0" aria-label="事件序号" id="seek"><button class="alt" id="next">下一条</button><button class="alt" id="end">结束</button></nav>
+</section>
+
+<section>
+  <div class="row"><h2>逻辑 PCB · HandoffSnapshot（跨核现场保护快照）</h2><small id="pcb-status"></small></div>
+  <div class="pcb" id="pcb">尚未触发配额陷阱中断。</div>
+</section>
+
+<section>
+  <div class="row"><h2>SSE 事件流（含 Last-Event-ID 断线续接）</h2><small id="counter"></small></div>
+  <div id="log" tabindex="0"></div>
+</section>
+<footer>验证脚本：<code>python3 demo/handoff_demo.py</code>（离线确定性验收）或 <code>python3 demo/handoff_demo.py --live-agy</code>（调用本机真实 Antigravity CLI 接管仓库续跑）。</footer>
+</main>
+<script id="record" type="application/json">{"total_ms":420,"pcb_offset":14,"pcb_text":"--- Handoff Snapshot (Logical PCB) ---\nInterrupted agent: codex-cli (runtime: codex)\nInterruption reason: quota_exhausted (PT5H cooldown)\nCompleted runtime steps before interruption:\n- thread.started\n- turn.started\n- item.completed(file_change)\nShared workspace checkpoint:\ngit status --short:\n M rate_limiter.py\ngit diff --stat:\n rate_limiter.py | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\nContinuation contract: Inspect the shared workspace state and completed steps above first. Preserve STEP1_CLAMP_TOKENS = True on disk and complete STEP2_REFILL_FLOOR = True.","timeline":[[1,0,"spec","SUBMITTED"],[2,0,"implement","SUBMITTED"],[3,0,"audit","SUBMITTED"],[4,4,"spec","WORKING · delegated to analysis-agent"],[5,18,"spec","COMPLETED · invariant spec ready"],[6,22,"implement","WORKING · delegated to codex-cli"],[7,24,"implement","runtime/codex/selected"],[8,29,"implement","runtime/codex/process.started"],[9,68,"implement","runtime/codex/thread.started"],[10,119,"implement","runtime/codex/turn.started"],[11,172,"implement","runtime/codex/item.completed (rate_limiter.py Step 1 written)"],[12,188,"implement","runtime/codex/error (usage_limit_reached: 5-hour limit)"],[14,194,"implement","runtime/codex/quota.exhausted: codex-cli cooled down for PT5H; migrating with logical PCB to agy-cli"],[15,195,"implement","WORKING · handoff to agy-cli from codex-cli"],[16,197,"implement","runtime/agy/selected"],[17,204,"implement","runtime/agy/process.started (--add-dir repo --mode accept-edits)"],[18,248,"implement","runtime/agy/init"],[19,289,"implement","runtime/agy/step_update (verified Step 1 diff, applying Step 2)"],[20,324,"implement","runtime/agy/result (self_check=PASS)"],[21,328,"implement","COMPLETED · artifact produced (handoffFrom=codex-cli)"],[22,330,"audit","WORKING · delegated to py-stategraph-a2a"],[23,335,"audit","runtime/a2a-http/request.started (/a2a/message:stream)"],[24,358,"audit","runtime/a2a-http/stream.status (node:extract_upstream_artifact)"],[25,382,"audit","runtime/a2a-http/stream.status (node:verify_workspace_invariants)"],[26,405,"audit","runtime/a2a-http/stream.status (node:emit_audit_verdict)"],[27,418,"audit","runtime/a2a-http/response.completed"],[28,420,"audit","COMPLETED · VERIFIED (disk_verified=true)"]]}</script>
+<script>
+const $=s=>document.getElementById(s),data=JSON.parse($('record').textContent),events=data.timeline,
+ last=events.length-1,total=data.total_ms,sec=n=>(n/1000).toFixed(3)+' s';
+let index=last,timer;
+$('seek').max=last;
+function widthPct(now,s,e){return now<=s?0:Math.min(100,(Math.min(now,e)-s)/total*100)}
+function render(n){
+ index=n;$('seek').value=n;
+ const past=events.slice(0,n+1),cur=events[n],now=cur[1],trapped=past.some(e=>e[0]>=data.pcb_offset),
+  implDone=past.some(e=>e[2]==='implement'&&e[3].startsWith('COMPLETED')),
+  auditStart=past.some(e=>e[2]==='audit'&&e[3].startsWith('WORKING')),
+  auditDone=past.some(e=>e[2]==='audit'&&e[3].startsWith('COMPLETED'));
+ $('clock').textContent=sec(now)+' / '+sec(total);
+ $('b-spec').style.width=widthPct(now,0,22)+'%';
+ $('b-codex').style.width=widthPct(now,22,194)+'%';
+ $('b-agy').style.width=widthPct(now,194,328)+'%';
+ $('b-audit').style.width=widthPct(now,330,420)+'%';
+ $('t-spec').textContent=now>=18?'0.018 s':'执行中';
+ $('t-impl').textContent=implDone?'0.306 s (切核1次)':now<22?'等待上游':sec(now-22);
+ $('t-audit').textContent=auditDone?'VERIFIED':auditStart?sec(now-330):'等待上游';
+
+ $('c0-badge').textContent=trapped?'COOLDOWN 5h':'ACTIVE';
+ $('c0-badge').className='badge '+(trapped?'trap':'');
+ $('c0-state').textContent=trapped?'配额熔断冷却中':now>=22?'执行 Step 1':'就绪';
+ $('c0-desc').textContent=trapped?'已落盘 Step 1 · 后续请求自动绕行':'优先承接 coding 技能';
+
+ $('c1-badge').textContent=implDone?'COMPLETED':trapped?'RESUMING':'STANDBY';
+ $('c1-badge').className='badge '+(implDone?'ok':'');
+ $('c1-state').textContent=implDone?'续跑完成 (PASS)':trapped?'挂载 PCB 续跑中':'热备待命';
+
+ $('c2-badge').textContent=auditDone?'VERIFIED':auditStart?'SSE STREAM':'DISCOVERED';
+ $('c2-badge').className='badge '+(auditDone?'ok':'');
+ $('c2-state').textContent=auditDone?'双步改动验收通过':auditStart?'状态图流式核验':'A2A 已发现';
+
+ $('pcb-status').textContent=trapped?'已捕获并注入 Antigravity Prompt':'等待中断信号';
+ $('pcb').textContent=trapped?data.pcb_text:'尚未触发配额陷阱中断。';
+ $('counter').textContent=(n+1)+' / '+events.length+' · Last-Event-ID 断线续接已验证';
+ $('log').textContent=past.map(([id,ms,node,action],i)=>(i===2?'──── 客户端断线 · 携带 Last-Event-ID '+events[1][0]+' 续接 ────\n':'')+'#'+String(id).padEnd(3)+' '+sec(ms).padStart(8)+'   '+node.padEnd(11)+' '+action).join('\n');
+ $('log').scrollTop=$('log').scrollHeight;
+}
+function pause(){clearInterval(timer);timer=null;$('play').textContent=index===last?'重播':'播放'}
+$('play').onclick=()=>{if(timer)return pause();if(index===last)render(0);$('play').textContent='暂停';timer=setInterval(()=>{render(index+1);if(index===last)pause()},320)};
+$('seek').oninput=e=>{render(+e.target.value);pause()};
+$('next').onclick=()=>{render(Math.min(last,index+1));pause()};
+$('end').onclick=()=>{render(last);pause()};render(last);
+</script></html>

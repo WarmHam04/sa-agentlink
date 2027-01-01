@@ -4,6 +4,7 @@ import io.agentlink.application.AgentInvoker;
 import io.agentlink.application.AgentRuntimeAdapter;
 import io.agentlink.domain.AgentCard;
 import io.agentlink.domain.Artifact;
+import io.agentlink.domain.HandoffSnapshot;
 import io.agentlink.domain.RuntimeEvent;
 import io.agentlink.domain.TaskNodeSpec;
 import org.springframework.stereotype.Component;
@@ -37,6 +38,18 @@ public class RoutingAgentInvoker implements AgentInvoker {
             List<Artifact> inputs,
             Consumer<RuntimeEvent> eventSink
     ) {
+        return invoke(agent, taskId, task, inputs, null, eventSink);
+    }
+
+    @Override
+    public CompletionStage<Artifact> invoke(
+            AgentCard agent,
+            String taskId,
+            TaskNodeSpec task,
+            List<Artifact> inputs,
+            HandoffSnapshot handoff,
+            Consumer<RuntimeEvent> eventSink
+    ) {
         AgentRuntimeAdapter adapter = adapters.stream()
                 .filter(candidate -> candidate.supports(agent))
                 .findFirst()
@@ -45,7 +58,7 @@ public class RoutingAgentInvoker implements AgentInvoker {
         int maxAttempts = parseMaxAttempts(task);
         activeAdapters.put(taskId, adapter);
         CompletionStage<Artifact> invocation =
-                invokeAttempt(adapter, agent, taskId, task, inputs, eventSink, 1, maxAttempts);
+                invokeAttempt(adapter, agent, taskId, task, inputs, handoff, eventSink, 1, maxAttempts);
         invocation.whenComplete((ignored, failure) -> {
             activeAdapters.remove(taskId, adapter);
             canceledTasks.remove(taskId);
@@ -70,13 +83,14 @@ public class RoutingAgentInvoker implements AgentInvoker {
             String taskId,
             TaskNodeSpec task,
             List<Artifact> inputs,
+            HandoffSnapshot handoff,
             Consumer<RuntimeEvent> eventSink,
             int attempt,
             int maxAttempts
     ) {
         eventSink.accept(RuntimeEvent.of(adapter.runtime(), "attempt.started", attempt + "/" + maxAttempts));
         CompletableFuture<Artifact> result = new CompletableFuture<>();
-        adapter.invoke(agent, taskId, task, inputs, eventSink).whenComplete((artifact, failure) -> {
+        adapter.invoke(agent, taskId, task, inputs, handoff, eventSink).whenComplete((artifact, failure) -> {
             if (canceledTasks.contains(taskId)) {
                 result.completeExceptionally(new CancellationException("task canceled"));
                 return;
@@ -85,8 +99,9 @@ public class RoutingAgentInvoker implements AgentInvoker {
                 result.complete(artifact);
                 return;
             }
-            if (attempt >= maxAttempts) {
-                result.completeExceptionally(unwrap(failure));
+            Throwable unwrapped = unwrap(failure);
+            if (unwrapped instanceof AgentQuotaExhaustedException || attempt >= maxAttempts) {
+                result.completeExceptionally(unwrapped);
                 return;
             }
             long delayMillis = Math.min(2_000L, 200L * (1L << (attempt - 1)));
@@ -94,7 +109,7 @@ public class RoutingAgentInvoker implements AgentInvoker {
                     adapter.runtime(), "attempt.retrying", "retrying after " + delayMillis + "ms"
             ));
             CompletableFuture.runAsync(
-                    () -> invokeAttempt(adapter, agent, taskId, task, inputs, eventSink, attempt + 1, maxAttempts)
+                    () -> invokeAttempt(adapter, agent, taskId, task, inputs, handoff, eventSink, attempt + 1, maxAttempts)
                             .whenComplete((retriedArtifact, retriedFailure) -> {
                                 if (retriedFailure == null) {
                                     result.complete(retriedArtifact);

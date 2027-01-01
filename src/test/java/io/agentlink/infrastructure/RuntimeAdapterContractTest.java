@@ -143,6 +143,72 @@ class RuntimeAdapterContractTest {
         assertThat(attempts).hasValue(2);
     }
 
+    @Test
+    void detectsQuotaTrapsWithoutRetryingSameExhaustedCoreAndBindsAgyWorkspace() throws Exception {
+        String rawDiagnostic = "Error: usage_limit_reached for Bearer sk-secretToken1234567890. "
+                + "You hit your 5-hour limit; try again in 4h 30m.";
+        String redacted = QuotaSignalClassifier.redact(rawDiagnostic, 500);
+        assertThat(redacted).doesNotContain("sk-secretToken1234567890").contains("[REDACTED]");
+        assertThat(QuotaSignalClassifier.isQuotaSignal(redacted)).isTrue();
+        assertThat(QuotaSignalClassifier.parseRetryAfter(redacted))
+                .contains(Duration.ofHours(4).plusMinutes(30));
+        assertThat(QuotaSignalClassifier.parseHttpRetryAfterHeader("180"))
+                .contains(Duration.ofMinutes(3));
+
+        CodexCliRuntimeAdapter codex = new CodexCliRuntimeAdapter(objectMapper, policy(), Runnable::run);
+        AtomicReference<String> finalText = new AtomicReference<>("");
+        List<String> steps = new ArrayList<>();
+        codex.onJsonEvent(objectMapper.readTree("""
+                {"type":"thread.started","thread_id":"t1"}
+                """), finalText, steps, ignored -> { });
+        codex.onJsonEvent(objectMapper.readTree("""
+                {"type":"item.completed","item":{"type":"command_execution"}}
+                """), finalText, steps, ignored -> { });
+        assertThatThrownBy(() -> codex.onJsonEvent(objectMapper.readTree("""
+                {"type":"error","error":{"code":"usage_limit_reached","message":"5-hour limit reached, resets in 2h 15m"}}
+                """), finalText, steps, ignored -> { }))
+                .isInstanceOf(AgentQuotaExhaustedException.class)
+                .satisfies(ex -> {
+                    AgentQuotaExhaustedException quota = (AgentQuotaExhaustedException) ex;
+                    assertThat(quota.retryAfter()).contains(Duration.ofHours(2).plusMinutes(15));
+                    assertThat(quota.completedSteps()).containsExactly("thread.started", "item.completed(command_execution)");
+                });
+
+        AgyCliRuntimeAdapter agy = new AgyCliRuntimeAdapter(objectMapper, policy(), Runnable::run);
+        List<String> agyCmd = agy.command(
+                task(Map.of("mode", "accept-edits")), "continue work", workspace
+        );
+        assertThat(agyCmd).containsSubsequence("--mode", "accept-edits", "--add-dir", workspace.toString());
+
+        AtomicInteger quotaAttempts = new AtomicInteger();
+        AgentRuntimeAdapter exhausted = new AgentRuntimeAdapter() {
+            @Override public String runtime() { return "codex"; }
+            @Override public boolean supports(AgentCard card) { return true; }
+
+            @Override
+            public java.util.concurrent.CompletionStage<Artifact> invoke(
+                    AgentCard agent,
+                    String taskId,
+                    TaskNodeSpec task,
+                    List<Artifact> inputs,
+                    java.util.function.Consumer<RuntimeEvent> eventSink
+            ) {
+                quotaAttempts.incrementAndGet();
+                return CompletableFuture.failedFuture(
+                        new AgentQuotaExhaustedException("codex", "5h quota exhausted", Duration.ofHours(5), List.of(), null)
+                );
+            }
+        };
+        RoutingAgentInvoker invoker = new RoutingAgentInvoker(List.of(exhausted));
+        AgentCard card = new AgentCard(
+                "codex-cli", "Codex", "process://codex", "1.0", List.of(new AgentSkill("coding", "")), true, 0
+        );
+        assertThatThrownBy(() -> invoker.invoke(card, "task", task(Map.of("maxAttempts", "4")), List.of(), ignored -> { })
+                .toCompletableFuture().join())
+                .hasCauseInstanceOf(AgentQuotaExhaustedException.class);
+        assertThat(quotaAttempts).hasValue(1);
+    }
+
     private CliExecutionPolicy policy() {
         return new CliExecutionPolicy(workspace.toString(), Duration.ofSeconds(5), 10_000);
     }

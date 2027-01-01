@@ -49,3 +49,30 @@ sh demo/launch.sh --live --plan
 成功后查看 `target/live.json` 或 `target/offline.json`，包含相对时间、节点、事件名称及校验后的结构化结果。固定回放保存了一次实际执行，新的运行不会覆盖它。不同模型版本可能输出不符合约定的 JSON，此时脚本报错，不回退到模拟结果。比较前请确认本次命令显示 PASS。
 
 规划与任务执行使用两个上下文。规划器只能选择本案例允许的依赖关系。图中的技能、命令和工作目录由受信任的配置决定。执行时长不包含 Maven、JVM 启动或规划。单次记录无法证明通用加速比、跨节点一致性或生产可靠性。
+
+---
+
+## 异构切核续跑与跨语言 HTTP A2A 演示
+
+[异构切核离线回放](handoff-replay.html) · [切核工作流定义](../examples/codex-agy-handoff.json) · [切核与 Python A2A 验收脚本](handoff_demo.py) · [调度基准压测](benchmark.py)
+
+本场景演示“**Codex 5h 额度耗尽中断 → 逻辑 PCB（`HandoffSnapshot`）现场保护 → Antigravity 挂载同一 Git 工作区无缝续跑 → Python 状态图 HTTP A2A 节点流式审计**”完整闭环：
+
+1. 离线查看：在浏览器打开 `demo/handoff-replay.html`，拖动时间轴观察第 14 号事件处 `codex-cli` 触发 5 小时配额陷阱进入 `PT5H` 冷却、调度器采集 `git status/diff` 与已完成步骤组装逻辑 PCB，并热切至 `agy-cli` 完成剩余修改。
+2. 终端确定性验收（无需云端密钥，自动启动本地 Spring Boot 协调器与内嵌 Python StateGraph HTTP A2A 服务）：
+
+```sh
+python3 demo/handoff_demo.py
+```
+
+3. 调用本机已登录的真实 `agy` CLI 接管半成品 Git 仓库续跑：
+
+```sh
+python3 demo/handoff_demo.py --live-agy
+```
+
+4. 运行并发扇出（8 分支并发 + 屏障汇聚）、SSE `Last-Event-ID` 断线回放及切核开销基准测试：
+
+```sh
+python3 demo/benchmark.py
+```
