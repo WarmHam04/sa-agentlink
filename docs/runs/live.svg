@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 530" role="img">
+<title>Real workflow duration in seconds for each policy and task set</title>
+<rect width="940" height="530" fill="#101d30" rx="16"/>
+<g font-family="Arial, sans-serif" fill="#eef6ff">
+<text x="32" y="46" font-weight="bold" font-size="25">AgentLink · Live workflow time</text>
+<text x="33" y="76" font-size="15" fill="#b4c2d6">Seconds · lower is faster · two slots · one run per task set</text>
+<circle cx="658" cy="49" r="6" fill="#5cdfc4"/>
+<text x="671" y="54" font-size="15">Set 1</text>
+<circle cx="783" cy="49" r="6" fill="#a5b7ff"/>
+<text x="796" y="54" font-size="15">Set 2</text>
+<path d="M214.0 126V485" stroke="#293954"/>
+<text x="214.0" text-anchor="middle" y="116" font-size="13">0</text>
+<path d="M314.0 126V485" stroke="#293954"/>
+<text x="314.0" text-anchor="middle" y="116" font-size="13">20</text>
+<path d="M414.0 126V485" stroke="#293954"/>
+<text x="414.0" text-anchor="middle" y="116" font-size="13">40</text>
+<path d="M514.0 126V485" stroke="#293954"/>
+<text x="514.0" text-anchor="middle" y="116" font-size="13">60</text>
+<path d="M614.0 126V485" stroke="#293954"/>
+<text x="614.0" text-anchor="middle" y="116" font-size="13">80</text>
+<path d="M714.0 126V485" stroke="#293954"/>
+<text x="714.0" text-anchor="middle" y="116" font-size="13">100</text>
+<path d="M814.0 126V485" stroke="#293954"/>
+<text x="814.0" text-anchor="middle" y="116" font-size="13">120</text>
+<text x="33" y="157" font-size="17">Full</text>
+<rect x="214" y="136" width="306.76" height="13" rx="3" fill="#5cdfc4"/>
+<text x="529.76" y="147" font-size="14">61.35</text>
+<rect x="214" y="155" width="361.02" height="13" rx="3" fill="#a5b7ff"/>
+<text x="584.02" y="166" font-size="14">72.20</text>
+<text x="33" y="217" font-size="17">Least load</text>
+<rect x="214" y="196" width="591.20" height="13" rx="3" fill="#5cdfc4"/>
+<text x="814.20" y="207" font-size="14">118.24</text>
+<rect x="214" y="215" width="320.63" height="13" rx="3" fill="#a5b7ff"/>
+<text x="543.63" y="226" font-size="14">64.13</text>
+<text x="33" y="277" font-size="17">Previous version</text>
+<rect x="214" y="256" width="183.88" height="13" rx="3" fill="#5cdfc4"/>
+<text x="406.88" y="267" font-size="14">36.78</text>
+<rect x="214" y="275" width="376.42" height="13" rx="3" fill="#a5b7ff"/>
+<text x="599.42" y="286" font-size="14">75.28</text>
+<text x="33" y="337" font-size="17">No calibration</text>
+<rect x="214" y="316" width="209.06" height="13" rx="3" fill="#5cdfc4"/>
+<text x="432.06" y="327" font-size="14">41.81</text>
+<rect x="214" y="335" width="258.69" height="13" rx="3" fill="#a5b7ff"/>
+<text x="481.69" y="346" font-size="14">51.74</text>
+<text x="33" y="397" font-size="17">No affinity</text>
+<rect x="214" y="376" width="370.61" height="13" rx="3" fill="#5cdfc4"/>
+<text x="593.61" y="387" font-size="14">74.12</text>
+<rect x="214" y="395" width="292.13" height="13" rx="3" fill="#a5b7ff"/>
+<text x="515.13" y="406" font-size="14">58.43</text>
+<text x="33" y="457" font-size="17">No path rank</text>
+<rect x="214" y="436" width="278.38" height="13" rx="3" fill="#5cdfc4"/>
+<text x="501.38" y="447" font-size="14">55.67</text>
+<rect x="214" y="455" width="328.54" height="13" rx="3" fill="#a5b7ff"/>
+<text x="551.54" y="466" font-size="14">65.71</text>
+<text x="33" y="506" fill="#b4c2d6" font-size="14">Two different sets of four Python repairs. Timings include CLI startup and service latency.</text></g></svg>

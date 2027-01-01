@@ -42,6 +42,10 @@ public class WorkflowOrchestrator {
     @Value("${agentlink.scheduler.slots:0}")
     int schedulerSlots;
 
+    @Value("${agentlink.scheduler.policy:FULL}")
+    AdaptiveScheduler.Policy policy = AdaptiveScheduler.Policy.FULL;
+    private final LatencyHistory history = new LatencyHistory();
+
     private final AgentDirectory directory;
     private final AgentInvoker invoker;
     private final WorkflowStore store;
@@ -287,7 +291,7 @@ public class WorkflowOrchestrator {
 
     private void schedule(Workflow workflow, Map<String, HandoffSnapshot> initialHandoffs) {
         Map<String, CompletableFuture<Artifact>> futures = new HashMap<>();
-        AdaptiveScheduler queue = schedulerSlots > 0 ? new AdaptiveScheduler(workflow, schedulerSlots, executor) : null;
+        AdaptiveScheduler queue = schedulerSlots > 0 ? new AdaptiveScheduler(workflow, schedulerSlots, executor, policy) : null;
         workflow.tasks().forEach(task -> scheduleTask(workflow, task, futures, initialHandoffs, queue));
         if (queue != null) queue.start();
     }
@@ -360,8 +364,9 @@ public class WorkflowOrchestrator {
                 ));
         if (schedulerSlots > 0) {
             publish(task, "scheduler/select " + firstCore.id() + " affinityPct="
-                    + AdaptiveScheduler.affinity(workflow, task, firstCore) + " costMs="
-                    + AdaptiveScheduler.cost(workflow, task, firstCore, false));
+                    + AdaptiveScheduler.affinity(workflow, task, firstCore, policy)
+                    + (policy == AdaptiveScheduler.Policy.LEAST_LOAD ? " loadPct=" : " costMs=")
+                    + AdaptiveScheduler.cost(workflow, task, firstCore, false, policy, history));
         }
         return attemptOnCore(workflow, task, List.copyOf(inputs), firstCore, initialHandoff, triedAgents);
     }
@@ -392,6 +397,7 @@ public class WorkflowOrchestrator {
             }
         }
 
+        long started = System.nanoTime();
         CompletableFuture<Artifact> invocation;
         try (Scope ignored = telemetry.startTask(
                 task.contextId(), task.id(), task.spec().nodeId(), task.spec().skill(), agent
@@ -421,6 +427,10 @@ public class WorkflowOrchestrator {
                             return null;
                         }
                         task.complete(artifact);
+                        if (schedulerSlots > 0 && handoff == null) {
+                            history.record(workflow.tenantId(), agent.id(), task.spec().skill(),
+                                    Duration.ofNanos(System.nanoTime() - started).toMillis());
+                        }
                         telemetry.endTask(task.id(), TaskState.COMPLETED, null);
                         taskCompleted.increment();
                         persist(workflow);
@@ -450,11 +460,13 @@ public class WorkflowOrchestrator {
                                 Instant.now()
                         );
                         long waitMs = cooldown.toMillis();
-                        long local = AdaptiveScheduler.cost(workflow, task, agent, true);
-                        long remote = AdaptiveScheduler.cost(workflow, task, backup.get(), false);
-                        boolean wait = schedulerSlots > 0 && firstAttempt
+                        long local = AdaptiveScheduler.cost(workflow, task, agent, true, policy, history);
+                        long remote = AdaptiveScheduler.cost(workflow, task, backup.get(), false, policy, history);
+                        boolean wait = schedulerSlots > 0 && policy != AdaptiveScheduler.Policy.LEAST_LOAD && firstAttempt
                                 && AdaptiveScheduler.waitPreferred(waitMs, local, remote);
-                        if (schedulerSlots > 0) {
+                        if (schedulerSlots > 0 && policy == AdaptiveScheduler.Policy.LEAST_LOAD) {
+                            publish(task, "scheduler/migrate immediate");
+                        } else if (schedulerSlots > 0) {
                             publish(task, "scheduler/" + (wait ? "wait" : "migrate")
                                     + " waitMs=" + (waitMs + local) + " migrateMs=" + remote);
                         }
@@ -534,7 +546,8 @@ public class WorkflowOrchestrator {
                         .filter(a -> a.supports(skill) && !triedAgents.contains(a.id()))
                         .filter(a -> !directory.isCoolingDown(tenantId, a.id()))
                         .min(java.util.Comparator.<AgentCard>comparingLong(a ->
-                                AdaptiveScheduler.cost(workflow, task, a, false)).thenComparingInt(AgentCard::load).thenComparing(AgentCard::id));
+                                AdaptiveScheduler.cost(workflow, task, a, false, policy, history))
+                                .thenComparingInt(AgentCard::load).thenComparing(AgentCard::id));
             }
             return directory.selectExcluding(tenantId, skill, triedAgents);
         }

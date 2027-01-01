@@ -10,6 +10,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.Arrays;
 import java.util.PriorityQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -17,6 +21,8 @@ import java.util.function.Supplier;
 
 /** Per-workflow, non-preemptive list scheduling. Costs are estimates in milliseconds. */
 final class AdaptiveScheduler {
+    enum Policy { FULL, LEAST_LOAD, NO_HISTORY, NO_AFFINITY, NO_RANK, LEGACY }
+
     private record Job(AgentTask task, Supplier<CompletableFuture<Artifact>> action,
                        CompletableFuture<Artifact> result) {}
 
@@ -26,13 +32,15 @@ final class AdaptiveScheduler {
     private int free;
     private boolean started;
 
-    AdaptiveScheduler(Workflow workflow, int slots, Executor executor) {
+    AdaptiveScheduler(Workflow workflow, int slots, Executor executor, Policy policy) {
         this.executor = executor;
         this.free = slots;
         Map<String, List<AgentTask>> children = new HashMap<>();
         workflow.tasks().forEach(t -> t.spec().dependsOn().forEach(parent ->
                 children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(t)));
-        workflow.tasks().forEach(t -> rank(t, children));
+        if (policy != Policy.NO_RANK && policy != Policy.LEAST_LOAD) {
+            workflow.tasks().forEach(t -> rank(t, children));
+        }
         ready = new PriorityQueue<>(Comparator.<Job>comparingLong(j -> priority(j.task())).reversed()
                 .thenComparing(j -> j.task().spec().nodeId()));
     }
@@ -48,7 +56,7 @@ final class AdaptiveScheduler {
     }
 
     long priority(AgentTask task) {
-        return ranks.get(task.spec().nodeId());
+        return ranks.getOrDefault(task.spec().nodeId(), 0L);
     }
 
     static long estimate(AgentTask task, String key, long fallback) {
@@ -60,23 +68,58 @@ final class AdaptiveScheduler {
         }
     }
 
-    // Direct predecessors in this workspace are a proxy, not evidence of a retained model session.
-    static int affinity(Workflow workflow, AgentTask task, AgentCard agent) {
-        var parents = task.spec().dependsOn();
-        if (parents.isEmpty()) return 0;
-        String workspace = task.spec().metadata().getOrDefault("workingDirectory", "");
-        long hits = parents.stream().map(workflow::task)
-                .filter(p -> agent.id().equals(p.agentId()))
-                .filter(p -> workspace.equals(p.spec().metadata().getOrDefault("workingDirectory", "")))
-                .count();
-        return (int) (100 * hits / parents.size());
+    private static Set<String> tokens(String text, String separator) {
+        var values = new HashSet<>(Arrays.asList(text.split(separator)));
+        values.removeIf(String::isBlank);
+        return values;
     }
 
-    static long cost(Workflow workflow, AgentTask task, AgentCard agent, boolean local) {
-        long duration = estimate(task, "estimateMs." + agent.id(), estimate(task, "estimateMs", 10000));
+    private static int overlap(Set<String> x, Set<String> y) {
+        long common = x.stream().filter(y::contains).count();
+        return (int) (100 * common / Math.max(1, x.size() + y.size() - common));
+    }
+
+    // Only declared ancestors participate. Concurrent unrelated branches cannot change the score.
+    static int affinity(Workflow workflow, AgentTask task, AgentCard agent, Policy policy) {
+        if (policy == Policy.NO_AFFINITY || policy == Policy.LEAST_LOAD) return 0;
+        var parents = task.spec().dependsOn();
+        if (parents.isEmpty()) return 0;
+        String workspace = task.spec().metadata().getOrDefault("workingDirectory", ".");
+        var files = tokens(task.spec().metadata().getOrDefault("files", ""), "\\s*,\\s*");
+        var words = tokens(task.spec().instruction().toLowerCase(Locale.ROOT), "[^\\p{L}\\p{N}_]+");
+        int hits = 0, similarity = 0;
+        var pending = new java.util.ArrayDeque<>(parents);
+        var visited = new HashSet<String>();
+        while (!pending.isEmpty()) {
+            var id = pending.remove();
+            if (!visited.add(id)) continue;
+            var ancestor = workflow.task(id);
+            var spec = ancestor.spec();
+            if (policy != Policy.LEGACY) pending.addAll(spec.dependsOn());
+            if (!agent.id().equals(ancestor.agentId()) ||
+                    !workspace.equals(spec.metadata().getOrDefault("workingDirectory", "."))) continue;
+            if (parents.contains(id)) hits++;
+            if (!files.isEmpty() && policy != Policy.LEGACY) {
+                int fileScore = overlap(files, tokens(spec.metadata().getOrDefault("files", ""), "\\s*,\\s*"));
+                int textScore = overlap(words, tokens(spec.instruction().toLowerCase(Locale.ROOT), "[^\\p{L}\\p{N}_]+"));
+                similarity = Math.max(similarity, (2 * fileScore + textScore) / 3);
+            }
+        }
+        int direct = 100 * hits / parents.size();
+        return files.isEmpty() || policy == Policy.LEGACY ? direct : (direct + similarity) / 2;
+    }
+
+    static long cost(Workflow workflow, AgentTask task, AgentCard agent, boolean local,
+                     Policy policy, LatencyHistory history) {
+        if (policy == Policy.LEAST_LOAD) return agent.load();
+        long fallback = estimate(task, "estimateMs", 10000);
+        boolean learn = policy != Policy.NO_HISTORY && policy != Policy.LEGACY;
+        long duration = learn ? history.predict(workflow.tenantId(), agent.id(), task.spec().skill(), fallback) : fallback;
+        if (learn) duration = estimate(task, "calibratedMs." + agent.id(), duration);
+        duration = estimate(task, "estimateMs." + agent.id(), duration);
         long queue = duration * agent.load() / 100;
         long restore = local ? 0 : estimate(task, "restoreMs", 5000)
-                * (100 - affinity(workflow, task, agent)) / 100;
+                * (100 - affinity(workflow, task, agent, policy)) / 100;
         long risk = estimate(task, "reworkMs." + agent.id(), 0);
         return duration + queue + restore + risk;
     }

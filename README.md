@@ -19,10 +19,13 @@ This prevents orchestration logic from depending on one vendor's session format 
 
 Start the server with `--agentlink.scheduler.slots=2` for two concurrent tasks **per workflow**.
 The default (0) retains the original parallel dispatch and immediate failover.
-See [policy, experiment and limitations](docs/scheduler.md).
+The scheduler estimates runtime from recent successful calls. It uses dependency history,
+declared file overlap and instruction similarity to estimate context affinity.
+See [policy settings](docs/scheduler.md) and [paired live trials and ablations](docs/trials.md).
 
 ```sh
 mvn verify
+python3 demo/summarize_trials.py --check   # verify 24 paired runs, 12 live DAGs (48/48 AST-checked) and 600 replays
 python3 demo/handoff_demo.py --adaptive   # critical path + long interruption
 python3 demo/short_reset.py               # short interruption + affinity
 

@@ -1,0 +1,221 @@
+{
+  "pairs": {
+    "calibration_ms": {
+      "codex-cli": 39658,
+      "agy-cli": 29875
+    },
+    "mean_ms": {
+      "codex-cli": 38406.75,
+      "agy-cli": 32622.5
+    },
+    "passed": {
+      "codex-cli": 8,
+      "agy-cli": 8
+    },
+    "mae_ms": {
+      "codex-cli": 4245.75,
+      "agy-cli": 6008.25
+    },
+    "agy_vs_codex_pct": 15.06,
+    "paired_bootstrap_pct": [
+      -9.06,
+      31.77
+    ]
+  },
+  "live": {
+    "FULL": {
+      "mean_ms": 66778.5,
+      "full_gain_pct": 0.0,
+      "full_wins": 0,
+      "block_ms": [
+        61353,
+        72204
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "agy-cli",
+          "agy-cli",
+          "codex-cli",
+          "agy-cli"
+        ],
+        [
+          "agy-cli",
+          "agy-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    },
+    "LEAST_LOAD": {
+      "mean_ms": 91183.5,
+      "full_gain_pct": 26.76,
+      "full_wins": 1,
+      "block_ms": [
+        118240,
+        64127
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "codex-cli",
+          "codex-cli",
+          "codex-cli",
+          "codex-cli"
+        ],
+        [
+          "agy-cli",
+          "agy-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    },
+    "NO_HISTORY": {
+      "mean_ms": 46775,
+      "full_gain_pct": -42.77,
+      "full_wins": 0,
+      "block_ms": [
+        41812,
+        51738
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "codex-cli",
+          "codex-cli",
+          "codex-cli",
+          "codex-cli"
+        ],
+        [
+          "codex-cli",
+          "codex-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    },
+    "NO_AFFINITY": {
+      "mean_ms": 66274.5,
+      "full_gain_pct": -0.76,
+      "full_wins": 1,
+      "block_ms": [
+        74122,
+        58427
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "agy-cli",
+          "agy-cli",
+          "codex-cli",
+          "agy-cli"
+        ],
+        [
+          "agy-cli",
+          "agy-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    },
+    "NO_RANK": {
+      "mean_ms": 60691.5,
+      "full_gain_pct": -10.03,
+      "full_wins": 0,
+      "block_ms": [
+        55675,
+        65708
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "agy-cli",
+          "agy-cli",
+          "codex-cli",
+          "agy-cli"
+        ],
+        [
+          "agy-cli",
+          "agy-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    },
+    "LEGACY": {
+      "mean_ms": 56030.5,
+      "full_gain_pct": -19.18,
+      "full_wins": 1,
+      "block_ms": [
+        36777,
+        75284
+      ],
+      "passed": 8,
+      "completed": 8,
+      "agents": [
+        [
+          "codex-cli",
+          "codex-cli",
+          "codex-cli",
+          "codex-cli"
+        ],
+        [
+          "codex-cli",
+          "codex-cli",
+          "agy-cli",
+          "agy-cli"
+        ]
+      ]
+    }
+  },
+  "replay": {
+    "FULL": {
+      "mean_ms": 162539.89,
+      "full_gain_pct": 0.0,
+      "full_wins": 0,
+      "passed": 800,
+      "same_route_as_full": 100
+    },
+    "LEAST_LOAD": {
+      "mean_ms": 208477.03,
+      "full_gain_pct": 22.03,
+      "full_wins": 100,
+      "passed": 800,
+      "same_route_as_full": 0
+    },
+    "NO_HISTORY": {
+      "mean_ms": 188071.68,
+      "full_gain_pct": 13.58,
+      "full_wins": 95,
+      "passed": 800,
+      "same_route_as_full": 0
+    },
+    "NO_AFFINITY": {
+      "mean_ms": 162539.89,
+      "full_gain_pct": 0.0,
+      "full_wins": 0,
+      "passed": 800,
+      "same_route_as_full": 100
+    },
+    "NO_RANK": {
+      "mean_ms": 177154.15,
+      "full_gain_pct": 8.25,
+      "full_wins": 61,
+      "passed": 800,
+      "same_route_as_full": 9
+    },
+    "LEGACY": {
+      "mean_ms": 188071.68,
+      "full_gain_pct": 13.58,
+      "full_wins": 95,
+      "passed": 800,
+      "same_route_as_full": 0
+    }
+  }
+}

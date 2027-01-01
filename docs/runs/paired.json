@@ -1,0 +1,218 @@
+[
+  {
+    "index": 0,
+    "task": "floor_zero",
+    "split": "train",
+    "agent": "codex-cli",
+    "ms": 37274,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 0,
+    "task": "floor_zero",
+    "split": "train",
+    "agent": "agy-cli",
+    "ms": 25169,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 1,
+    "task": "final",
+    "split": "train",
+    "agent": "codex-cli",
+    "ms": 47895,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 1,
+    "task": "final",
+    "split": "train",
+    "agent": "agy-cli",
+    "ms": 44653,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 2,
+    "task": "unpad",
+    "split": "train",
+    "agent": "codex-cli",
+    "ms": 35585,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 2,
+    "task": "unpad",
+    "split": "train",
+    "agent": "agy-cli",
+    "ms": 32774,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 3,
+    "task": "by_value",
+    "split": "train",
+    "agent": "codex-cli",
+    "ms": 42043,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 3,
+    "task": "by_value",
+    "split": "train",
+    "agent": "agy-cli",
+    "ms": 26976,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 7,
+    "task": "mean",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 43651,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 7,
+    "task": "mean",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 28090,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 8,
+    "task": "tail",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 37705,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 8,
+    "task": "tail",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 33625,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 10,
+    "task": "merge",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 34020,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 10,
+    "task": "merge",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 33750,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 11,
+    "task": "unique",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 43575,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 11,
+    "task": "unique",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 32767,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 6,
+    "task": "suffix",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 41297,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 6,
+    "task": "suffix",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 24378,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 9,
+    "task": "inactive",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 42087,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 9,
+    "task": "inactive",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 25527,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 4,
+    "task": "exclusive",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 33246,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 4,
+    "task": "exclusive",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 54381,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 5,
+    "task": "cap",
+    "split": "test",
+    "agent": "codex-cli",
+    "ms": 31673,
+    "state": "COMPLETED",
+    "passed": true
+  },
+  {
+    "index": 5,
+    "task": "cap",
+    "split": "test",
+    "agent": "agy-cli",
+    "ms": 28462,
+    "state": "COMPLETED",
+    "passed": true
+  }
+]
