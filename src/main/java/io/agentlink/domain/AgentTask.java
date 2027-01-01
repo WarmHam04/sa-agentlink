@@ -82,6 +82,22 @@ public final class AgentTask {
         transition(TaskState.COMPLETED, null);
     }
 
+    /**
+     * Resets an in-flight non-terminal task back to SUBMITTED for coordinator checkpoint recovery.
+     * Terminal tasks are never modified.
+     */
+    public synchronized String prepareForCheckpointResume() {
+        TaskState current = state.get();
+        if (current == TaskState.WORKING || current == TaskState.INPUT_REQUIRED) {
+            String previousAgent = this.agentId;
+            this.error = null;
+            this.updatedAt = Instant.now();
+            this.state.set(TaskState.SUBMITTED);
+            return previousAgent;
+        }
+        return null;
+    }
+
     private boolean allowed(TaskState current, TaskState target) {
         if (current.terminal()) {
             return false;

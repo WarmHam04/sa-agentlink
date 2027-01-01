@@ -30,6 +30,7 @@ agentlink:
   persistence:
     mode: ${AGENTLINK_PERSISTENCE_MODE:memory}
     fail-interrupted-on-startup: true
+    recovery-strategy: ${AGENTLINK_RECOVERY_STRATEGY:fail}
     jdbc:
       url: ${AGENTLINK_JDBC_URL:jdbc:postgresql://localhost:5432/agentlink}
       username: ${AGENTLINK_JDBC_USERNAME:agentlink}
@@ -63,6 +64,7 @@ agentlink:
     demo-agents: true
     workspace-root: ${AGENTLINK_WORKSPACE_ROOT:${user.dir}}
     timeout: PT10M
+    quota-cooldown: ${AGENTLINK_QUOTA_COOLDOWN:PT5H}
     max-artifact-chars: 100000
   security:
     mode: ${AGENTLINK_SECURITY_MODE:permit-all}

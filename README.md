@@ -15,6 +15,22 @@ The project deliberately separates two layers:
 
 This prevents orchestration logic from depending on one vendor's session format or CLI flags.
 
+## Adaptive scheduling (opt in)
+
+Start the server with `--agentlink.scheduler.slots=2` for two concurrent tasks **per workflow**.
+The default (0) retains the original parallel dispatch and immediate failover.
+See [policy, experiment and limitations](docs/scheduler.md).
+
+```sh
+mvn verify
+python3 demo/handoff_demo.py --adaptive   # critical path + long interruption
+python3 demo/short_reset.py               # short interruption + affinity
+
+# Optional authenticated runs. These consume provider quota.
+python3 demo/handoff_demo.py --live-pair
+python3 demo/short_reset.py --live
+```
+
 ## Run Codex and Antigravity together
 
 [中文演示与验收说明](demo/README.md) · [Download the standalone replay](https://raw.githubusercontent.com/WarmHam04/sa-agentlink/main/demo/replay.html) · [Workflow JSON](examples/codex-antigravity.json)
@@ -34,6 +50,30 @@ sh demo/launch.sh --live --plan
 ```
 
 The optional Codex planner proposes dependency edges for three approved steps. The client rejects unexpected nodes or dependencies. Live mode pins the two providers and disables demo agents. It checks duplicate submissions, individual task and artifact IDs, SSE replay, both upstream answers and the final decision. Find the sanitized trace in `target/live.json`. To view the recorded trace without running any code against a model, open `demo/replay.html` locally.
+
+## Quota-aware heterogeneous core handoff (Codex 5h limit → Antigravity)
+
+[Offline handoff replay](demo/handoff-replay.html) · [Workflow JSON](examples/codex-agy-handoff.json) · [Handoff & Python A2A verifier](demo/handoff_demo.py) · [Daily CLI guard](demo/quota_guard.py) · [Benchmark](demo/benchmark.py)
+
+AgentLink treats heterogeneous runtimes as execution cores managed by an OS-style scheduler. When a primary core (such as `codex-cli`) hits its 5-hour usage window or an HTTP `429` trap mid-task:
+
+1. **Trap classification & core cooldown** — `QuotaSignalClassifier` identifies quota/rate-limit signals from JSONL error frames or a bounded, secret-redacted `stderr` tail, aborts wasteful same-core retries, and places the exhausted core into cooldown (`cooldown_until`, default `PT5H`) in memory or PostgreSQL. Subsequent workflows automatically bypass the cooling-down core until its window resets.
+2. **Logical PCB (`HandoffSnapshot`)** — because vendor-internal CoT and cloud session registers are opaque across vendors, AgentLink captures portable progress from durable state: completed DAG upstream `Artifact`s, sanitized JSONL step breadcrumbs emitted prior to interruption, and on-disk workspace state (`git status --short` + `git diff --stat`) via `WorkspaceStateInspector`.
+3. **Seamless continuation & cross-language A2A verification** — the orchestrator migrates the live Task to the backup core (e.g., `agy --add-dir <workdir> --mode accept-edits`) with the `HandoffSnapshot` injected, preserves partial edits on disk, and streams the final artifact to downstream peers (including a 3-node Python StateGraph HTTP A2A streaming auditor).
+
+```sh
+# Deterministic end-to-end verification (no cloud API keys needed)
+python3 demo/handoff_demo.py
+
+# Simulate Codex 5h quota exhaustion after partial edit and resume with real local agy CLI
+python3 demo/handoff_demo.py --live-agy
+
+# Daily helper: run a real repository task on Codex with automatic failover to Antigravity
+python3 demo/quota_guard.py --workspace /path/to/repo --write --prompt "Finish the failing test and verify"
+
+# Reproducible 8-way fan-out, SSE replay, and cross-core failover benchmark
+python3 demo/benchmark.py
+```
 
 ## Why this is different from sub-agents inside one coding tool
 
@@ -72,7 +112,8 @@ Agents exchange Messages, task status, and Artifacts. They do not need access to
 - PostgreSQL-backed cluster Agent Registry with TTL heartbeats, stale-entry pruning, revision tracking, Skill indexes, and node-local routing for process/local adapters.
 - Runtime Adapter SPI with safe argument lists—no shell command interpolation.
 - Safe defaults: Codex read-only sandbox, Gemini/Claude/agy plan mode, validated working directory, process timeout, and bounded Artifact size.
-- Bounded retries with exponential backoff (`maxAttempts`, 1–5).
+- Bounded retries with exponential backoff (`maxAttempts`, 1–5), plus quota-trap detection (`AgentQuotaExhaustedException`), core cooldown windows (`PT5H` default), and cross-runtime `HandoffSnapshot` ("Logical PCB") continuation across shared Git workspaces.
+- Configurable startup recovery (`agentlink.persistence.recovery-strategy`): conservative `fail` mode or `checkpoint` DAG resume that reuses persisted `COMPLETED` upstream Artifacts without re-execution.
 - Remote A2A HTTP invocation, Agent Card discovery, inbound A2A endpoints, outbound SSE streaming, W3C trace-context propagation, and remote Task cancellation.
 - A2A blocking/immediate send, SSE streaming, Task lookup/cancel, plus cancel propagation to local CLI processes.
 - Prometheus metrics and Spring Boot health probes.
@@ -188,7 +229,7 @@ AGENTLINK_JDBC_PASSWORD=agentlink \
 mvn spring-boot:run
 ```
 
-Flyway owns the schema. Workflow snapshots, the normalized Task index, Registry leases, execution leases, ordered Task events, and Outbox claims are persisted in the same database. Existing snapshots are backfilled into the Task index on startup. Interrupted non-terminal tasks are moved to `FAILED` only after the recovering node obtains the Workflow lease, because replaying an arbitrary external Agent process is not guaranteed to be safe.
+Flyway owns the schema. Workflow snapshots, the normalized Task index, Registry leases, cooldown windows, execution leases, ordered Task events, and Outbox claims are persisted in the same database. Existing snapshots are backfilled into the Task index on startup. By default (`AGENTLINK_RECOVERY_STRATEGY=fail`), interrupted non-terminal tasks are moved to `FAILED` after acquiring the Workflow lease; setting `AGENTLINK_RECOVERY_STRATEGY=checkpoint` enables DAG checkpoint recovery, preserving `COMPLETED` upstream Artifacts and resuming interrupted or pending downstream nodes with a workspace `HandoffSnapshot`.
 
 For a cluster, start multiple application instances against the same PostgreSQL database and give every instance a stable unique ID:
 

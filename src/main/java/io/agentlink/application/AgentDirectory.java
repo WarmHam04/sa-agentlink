@@ -2,8 +2,10 @@ package io.agentlink.application;
 
 import io.agentlink.domain.AgentCard;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.time.Duration;
 
 public interface AgentDirectory {
@@ -18,6 +20,15 @@ public interface AgentDirectory {
 
     default Optional<AgentCard> select(String tenantId, String skill) {
         return select(skill);
+    }
+
+    default Optional<AgentCard> selectExcluding(String tenantId, String skill, Set<String> excludedAgentIds) {
+        Set<String> excluded = excludedAgentIds == null ? Set.of() : excludedAgentIds;
+        return list(tenantId).stream()
+                .filter(agent -> !excluded.contains(agent.id()))
+                .filter(agent -> !isCoolingDown(tenantId, agent.id()))
+                .filter(agent -> agent.supports(skill))
+                .min(Comparator.comparingInt(AgentCard::load).thenComparing(AgentCard::id));
     }
 
     default Optional<AgentCard> findById(String tenantId, String agentId) {
@@ -42,5 +53,17 @@ public interface AgentDirectory {
 
     default boolean unregister(String tenantId, String agentId) {
         return unregister(agentId);
+    }
+
+    default boolean cooldown(String agentId, Duration duration, String reason) {
+        return cooldown("_system", agentId, duration, reason);
+    }
+
+    default boolean cooldown(String tenantId, String agentId, Duration duration, String reason) {
+        return false;
+    }
+
+    default boolean isCoolingDown(String tenantId, String agentId) {
+        return false;
     }
 }

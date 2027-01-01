@@ -47,17 +47,66 @@ public class CodexCliRuntimeAdapter extends AbstractCliRuntimeAdapter {
     }
 
     @Override
-    protected void onJsonEvent(JsonNode event, AtomicReference<String> finalText, Consumer<RuntimeEvent> eventSink) {
+    protected void onJsonEvent(
+            JsonNode event,
+            AtomicReference<String> finalText,
+            Consumer<RuntimeEvent> eventSink
+    ) {
+        onJsonEvent(event, finalText, new ArrayList<>(), eventSink);
+    }
+
+    @Override
+    protected void onJsonEvent(
+            JsonNode event,
+            AtomicReference<String> finalText,
+            List<String> completedSteps,
+            Consumer<RuntimeEvent> eventSink
+    ) {
         String type = event.path("type").asText("event");
-        String message = "";
-        if (type.equals("item.completed") && event.path("item").path("type").asText().equals("agent_message")) {
-            message = event.path("item").path("text").asText("");
-            if (!message.isBlank()) {
-                finalText.set(message);
+        if (type.equals("item.completed")) {
+            String itemType = event.path("item").path("type").asText("item");
+            recordStep(completedSteps, "item.completed(" + itemType + ")");
+            if (itemType.equals("agent_message")) {
+                String message = event.path("item").path("text").asText("");
+                if (!message.isBlank()) {
+                    finalText.set(message);
+                }
             }
-        } else if (type.equals("turn.failed")) {
-            throw new AgentProcessException(runtime(), "Codex reported a failed turn", null);
+        } else if (type.equals("turn.failed") || type.equals("error")) {
+            String diagnostic = extractErrorText(event);
+            if (QuotaSignalClassifier.isQuotaSignal(diagnostic)) {
+                throw new AgentQuotaExhaustedException(
+                        runtime(),
+                        "Codex quota exhausted",
+                        QuotaSignalClassifier.parseRetryAfter(diagnostic).orElse(null),
+                        snapshotSteps(completedSteps),
+                        null
+                );
+            }
+            if (type.equals("turn.failed")) {
+                throw new AgentProcessException(runtime(), "Codex reported a failed turn", null);
+            }
+        } else {
+            recordStep(completedSteps, type);
         }
         eventSink.accept(new RuntimeEvent(runtime(), type, "", Map.of(), Instant.now()));
+    }
+
+    private String extractErrorText(JsonNode event) {
+        StringBuilder text = new StringBuilder();
+        appendIfText(text, event.get("message"));
+        appendIfText(text, event.path("error").get("message"));
+        appendIfText(text, event.path("error").get("code"));
+        appendIfText(text, event.path("error").get("type"));
+        return text.toString();
+    }
+
+    private void appendIfText(StringBuilder builder, JsonNode node) {
+        if (node != null && node.isTextual() && !node.asText().isBlank()) {
+            if (!builder.isEmpty()) {
+                builder.append(' ');
+            }
+            builder.append(node.asText());
+        }
     }
 }

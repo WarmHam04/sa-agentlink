@@ -1,0 +1,13 @@
+{
+  "mode": "live-agy",
+  "fault": "injected before first call",
+  "decisions": [
+    "scheduler/dispatch rankMs=20000",
+    "scheduler/select agy-cli affinityPct=0 costMs=18500",
+    "scheduler/wait waitMs=14500 migrateMs=17000",
+    "scheduler/dispatch rankMs=10000",
+    "scheduler/select agy-cli affinityPct=100 costMs=13500"
+  ],
+  "marker_verified": true,
+  "elapsed_ms": 72312
+}

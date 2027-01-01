@@ -1,36 +1,47 @@
 package io.agentlink.application;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.agentlink.infrastructure.AgentLinkTelemetry;
-import io.opentelemetry.context.Scope;
 import io.agentlink.domain.AgentCard;
 import io.agentlink.domain.AgentTask;
 import io.agentlink.domain.Artifact;
+import io.agentlink.domain.HandoffSnapshot;
 import io.agentlink.domain.TaskEvent;
-import io.agentlink.domain.TaskNodeSpec;
 import io.agentlink.domain.TaskState;
 import io.agentlink.domain.Workflow;
+import io.agentlink.infrastructure.AgentLinkTelemetry;
+import io.agentlink.infrastructure.AgentQuotaExhaustedException;
+import io.agentlink.infrastructure.WorkspaceStateInspector;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.opentelemetry.context.Scope;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 
 @Service
 public class WorkflowOrchestrator {
+    @Value("${agentlink.scheduler.slots:0}")
+    int schedulerSlots;
+
     private final AgentDirectory directory;
     private final AgentInvoker invoker;
     private final WorkflowStore store;
@@ -45,11 +56,36 @@ public class WorkflowOrchestrator {
     private final Duration leaseTtl;
     private final AgentLinkTelemetry telemetry;
     private final TenantControlPlane tenantControlPlane;
+    private final WorkspaceStateInspector workspaceInspector;
+    private final Duration defaultQuotaCooldown;
     private final Counter workflowCreated;
     private final Counter taskCompleted;
     private final Counter taskFailed;
     private final Counter taskCanceled;
+    private final Counter taskFailover;
 
+    public WorkflowOrchestrator(
+            AgentDirectory directory,
+            AgentInvoker invoker,
+            WorkflowStore store,
+            TaskEventBus eventBus,
+            WorkflowValidator validator,
+            Executor executor,
+            MeterRegistry meterRegistry,
+            WorkflowLeaseManager leaseManager,
+            AgentLinkTelemetry telemetry,
+            TenantControlPlane tenantControlPlane,
+            String instanceId,
+            Duration leaseTtl
+    ) {
+        this(
+                directory, invoker, store, eventBus, validator, executor, meterRegistry,
+                leaseManager, telemetry, tenantControlPlane, new WorkspaceStateInspector(null),
+                instanceId, leaseTtl, Duration.ofHours(5)
+        );
+    }
+
+    @Autowired
     public WorkflowOrchestrator(
             AgentDirectory directory,
             AgentInvoker invoker,
@@ -61,8 +97,10 @@ public class WorkflowOrchestrator {
             WorkflowLeaseManager leaseManager,
             AgentLinkTelemetry telemetry,
             TenantControlPlane tenantControlPlane,
+            WorkspaceStateInspector workspaceInspector,
             @Value("${agentlink.cluster.instance-id:${random.uuid}}") String instanceId,
-            @Value("${agentlink.cluster.workflow-lease-ttl:PT30S}") Duration leaseTtl
+            @Value("${agentlink.cluster.workflow-lease-ttl:PT30S}") Duration leaseTtl,
+            @Value("${agentlink.runtimes.quota-cooldown:PT5H}") Duration defaultQuotaCooldown
     ) {
         this.directory = directory;
         this.invoker = invoker;
@@ -75,10 +113,13 @@ public class WorkflowOrchestrator {
         this.leaseTtl = leaseTtl;
         this.telemetry = telemetry;
         this.tenantControlPlane = tenantControlPlane;
+        this.workspaceInspector = workspaceInspector == null ? new WorkspaceStateInspector(null) : workspaceInspector;
+        this.defaultQuotaCooldown = defaultQuotaCooldown == null ? Duration.ofHours(5) : defaultQuotaCooldown;
         this.workflowCreated = meterRegistry.counter("agentlink.workflows.created");
         this.taskCompleted = meterRegistry.counter("agentlink.task.completed");
         this.taskFailed = meterRegistry.counter("agentlink.task.failed");
         this.taskCanceled = meterRegistry.counter("agentlink.task.canceled");
+        this.taskFailover = meterRegistry.counter("agentlink.task.failover");
     }
 
     public WorkflowView create(CreateWorkflowCommand command) {
@@ -122,7 +163,45 @@ public class WorkflowOrchestrator {
         workflow.tasks().forEach(task -> publish(task, "task submitted"));
         workflowCreated.increment();
         activeWorkflows.put(contextId, workflow);
-        schedule(workflow);
+        schedule(workflow, Map.of());
+        return WorkflowView.from(workflow);
+    }
+
+    /**
+     * Resumes a partially completed Workflow from durable checkpoint state after coordinator restart.
+     * Completed upstream Tasks keep their persisted Artifacts without re-execution; interrupted in-flight
+     * Tasks receive a HandoffSnapshot containing workspace progress and are re-scheduled.
+     */
+    public WorkflowView resumeFromCheckpoint(Workflow workflow, WorkflowLease lease) {
+        activeLeases.put(workflow.contextId(), lease);
+        activeWorkflows.put(workflow.contextId(), workflow);
+        telemetry.startWorkflow(workflow.tenantId(), workflow.contextId(), workflow.goal(), workflow.tasks().size());
+
+        Map<String, HandoffSnapshot> recoveryHandoffs = new HashMap<>();
+        synchronized (workflow) {
+            for (AgentTask task : workflow.tasks()) {
+                if (task.state() == TaskState.WORKING || task.state() == TaskState.INPUT_REQUIRED) {
+                    String previousAgent = task.prepareForCheckpointResume();
+                    String prevId = previousAgent == null || previousAgent.isBlank() ? "interrupted-core" : previousAgent;
+                    recoveryHandoffs.put(task.spec().nodeId(), new HandoffSnapshot(
+                            prevId,
+                            "checkpoint",
+                            "coordinator_restart",
+                            List.of("interrupted_before_checkpoint_commit"),
+                            workspaceInspector.summarize(task.spec()),
+                            Instant.now()
+                    ));
+                    publish(task, "checkpoint recovery: resuming interrupted task");
+                }
+            }
+            store.save(workflow, lease);
+        }
+
+        if (workflow.tasks().stream().allMatch(task -> task.state().terminal())) {
+            releaseWorkflow(workflow);
+            return WorkflowView.from(workflow);
+        }
+        schedule(workflow, Map.copyOf(recoveryHandoffs));
         return WorkflowView.from(workflow);
     }
 
@@ -206,29 +285,49 @@ public class WorkflowOrchestrator {
         return WorkflowView.from(workflow);
     }
 
-    private void schedule(Workflow workflow) {
+    private void schedule(Workflow workflow, Map<String, HandoffSnapshot> initialHandoffs) {
         Map<String, CompletableFuture<Artifact>> futures = new HashMap<>();
-        workflow.tasks().forEach(task -> scheduleTask(workflow, task, futures));
+        AdaptiveScheduler queue = schedulerSlots > 0 ? new AdaptiveScheduler(workflow, schedulerSlots, executor) : null;
+        workflow.tasks().forEach(task -> scheduleTask(workflow, task, futures, initialHandoffs, queue));
+        if (queue != null) queue.start();
     }
 
     private CompletableFuture<Artifact> scheduleTask(
             Workflow workflow,
             AgentTask task,
-            Map<String, CompletableFuture<Artifact>> futures
+            Map<String, CompletableFuture<Artifact>> futures,
+            Map<String, HandoffSnapshot> initialHandoffs, AdaptiveScheduler queue
     ) {
         CompletableFuture<Artifact> existing = futures.get(task.spec().nodeId());
         if (existing != null) {
             return existing;
         }
+        if (task.state() == TaskState.COMPLETED && task.artifact() != null) {
+            CompletableFuture<Artifact> completed = CompletableFuture.completedFuture(task.artifact());
+            futures.put(task.spec().nodeId(), completed);
+            return completed;
+        }
+        if (task.state().terminal()) {
+            CompletableFuture<Artifact> failed = CompletableFuture.failedFuture(
+                    new IllegalStateException(task.error() == null ? "task already terminal" : task.error())
+            );
+            futures.put(task.spec().nodeId(), failed);
+            return failed;
+        }
 
         List<CompletableFuture<Artifact>> dependencies = task.spec().dependsOn().stream()
                 .map(workflow::task)
-                .map(dependency -> scheduleTask(workflow, dependency, futures))
+                .map(dependency -> scheduleTask(workflow, dependency, futures, initialHandoffs, queue))
                 .toList();
 
-        CompletableFuture<Artifact> future = CompletableFuture
-                .allOf(dependencies.toArray(CompletableFuture[]::new))
-                .thenComposeAsync(ignored -> execute(workflow, task, dependencies), executor);
+        HandoffSnapshot initialHandoff = initialHandoffs.get(task.spec().nodeId());
+        var ready = CompletableFuture.allOf(dependencies.toArray(CompletableFuture[]::new));
+        CompletableFuture<Artifact> future = queue == null
+                ? ready.thenComposeAsync(ignored -> execute(workflow, task, dependencies, initialHandoff), executor)
+                : ready.thenCompose(ignored -> queue.submit(task, () -> {
+                    publish(task, "scheduler/dispatch rankMs=" + queue.priority(task));
+                    return execute(workflow, task, dependencies, initialHandoff);
+                }));
 
         activeTasks.put(task.id(), future);
         future.whenComplete((artifact, failure) -> {
@@ -248,22 +347,50 @@ public class WorkflowOrchestrator {
     private CompletableFuture<Artifact> execute(
             Workflow workflow,
             AgentTask task,
-            List<CompletableFuture<Artifact>> dependencies
+            List<CompletableFuture<Artifact>> dependencies,
+            HandoffSnapshot initialHandoff
     ) {
-        String preferredAgentId = task.spec().metadata().get("agentId");
-        AgentCard agent = (preferredAgentId == null
-                ? directory.select(workflow.tenantId(), task.spec().skill())
-                : directory.findById(workflow.tenantId(), preferredAgentId)
-                        .filter(candidate -> candidate.supports(task.spec().skill())))
-                .orElseThrow(() -> new IllegalStateException("no healthy agent supports skill: " + task.spec().skill()));
-
-        task.assign(agent.id());
-        task.transition(TaskState.WORKING, null);
-        persist(workflow);
-        publish(task, "delegated to " + agent.id());
-
         List<Artifact> inputs = new ArrayList<>();
         dependencies.forEach(future -> inputs.add(future.join()));
+
+        Set<String> triedAgents = Collections.newSetFromMap(new ConcurrentHashMap<>());
+        AgentCard firstCore = selectNextCore(workflow, task, triedAgents)
+                .orElseThrow(() -> new IllegalStateException(
+                        "no healthy agent supports skill: " + task.spec().skill()
+                ));
+        if (schedulerSlots > 0) {
+            publish(task, "scheduler/select " + firstCore.id() + " affinityPct="
+                    + AdaptiveScheduler.affinity(workflow, task, firstCore) + " costMs="
+                    + AdaptiveScheduler.cost(workflow, task, firstCore, false));
+        }
+        return attemptOnCore(workflow, task, List.copyOf(inputs), firstCore, initialHandoff, triedAgents);
+    }
+
+    private CompletableFuture<Artifact> attemptOnCore(
+            Workflow workflow,
+            AgentTask task,
+            List<Artifact> inputs,
+            AgentCard agent,
+            HandoffSnapshot handoff,
+            Set<String> triedAgents
+    ) {
+        boolean firstAttempt = triedAgents.isEmpty();
+        triedAgents.add(agent.id());
+        synchronized (workflow) {
+            if (task.state().terminal()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("task already terminal"));
+            }
+            task.assign(agent.id());
+            if (task.state() == TaskState.SUBMITTED) {
+                task.transition(TaskState.WORKING, null);
+            }
+            persist(workflow);
+            if (handoff == null) {
+                publish(task, "delegated to " + agent.id());
+            } else {
+                publish(task, "handoff to " + agent.id() + " from " + handoff.previousAgentId());
+            }
+        }
 
         CompletableFuture<Artifact> invocation;
         try (Scope ignored = telemetry.startTask(
@@ -273,7 +400,8 @@ public class WorkflowOrchestrator {
                             agent,
                             task.id(),
                             task.spec(),
-                            List.copyOf(inputs),
+                            inputs,
+                            handoff,
                             event -> {
                                 telemetry.runtimeEvent(task.id(), event);
                                 publish(task, "runtime/" + event.runtime() + "/" + event.type()
@@ -282,21 +410,171 @@ public class WorkflowOrchestrator {
                     )
                     .toCompletableFuture();
         }
-        return invocation
-                .thenApply(artifact -> {
+
+        CompletableFuture<Artifact> outcome = new CompletableFuture<>();
+        invocation.handle((artifact, failure) -> {
+            if (failure == null) {
+                try {
                     synchronized (workflow) {
+                        if (task.state().terminal()) {
+                            outcome.completeExceptionally(new IllegalStateException("task already terminal"));
+                            return null;
+                        }
                         task.complete(artifact);
                         telemetry.endTask(task.id(), TaskState.COMPLETED, null);
                         taskCompleted.increment();
                         persist(workflow);
                         publish(task, "artifact produced");
                     }
-                    return artifact;
-                })
-                .exceptionally(failure -> {
-                    fail(workflow, task, rootMessage(failure));
-                    throw new CompletionException(failure);
-                });
+                    outcome.complete(artifact);
+                } catch (RuntimeException completionFailure) {
+                    outcome.completeExceptionally(completionFailure);
+                }
+                return null;
+            }
+
+            Throwable cause = rootCause(failure);
+            if (cause instanceof AgentQuotaExhaustedException quotaTrap && !task.state().terminal()) {
+                Duration cooldown = quotaTrap.retryAfter().orElse(defaultQuotaCooldown);
+                directory.cooldown(workflow.tenantId(), agent.id(), cooldown, quotaTrap.getMessage());
+                if (failoverEnabled(task)) {
+                    Optional<AgentCard> backup = selectNextCore(workflow, task, triedAgents);
+                    if (backup.isPresent()) {
+
+                        HandoffSnapshot snapshot = new HandoffSnapshot(
+                                agent.id(),
+                                quotaTrap.runtime(),
+                                "quota_exhausted (" + cooldown + " cooldown)",
+                                quotaTrap.completedSteps(),
+                                workspaceInspector.summarize(task.spec()),
+                                Instant.now()
+                        );
+                        long waitMs = cooldown.toMillis();
+                        long local = AdaptiveScheduler.cost(workflow, task, agent, true);
+                        long remote = AdaptiveScheduler.cost(workflow, task, backup.get(), false);
+                        boolean wait = schedulerSlots > 0 && firstAttempt
+                                && AdaptiveScheduler.waitPreferred(waitMs, local, remote);
+                        if (schedulerSlots > 0) {
+                            publish(task, "scheduler/" + (wait ? "wait" : "migrate")
+                                    + " waitMs=" + (waitMs + local) + " migrateMs=" + remote);
+                        }
+                        var timer = wait ? CompletableFuture.runAsync(() -> {},
+                                CompletableFuture.delayedExecutor(waitMs + 10, java.util.concurrent.TimeUnit.MILLISECONDS))
+                                : CompletableFuture.<Void>completedFuture(null);
+                        timer.thenCompose(ignored -> {
+                            if (task.state().terminal()) return CompletableFuture.<Artifact>failedFuture(
+                                    new IllegalStateException("task already terminal"));
+                            var target = wait ? directory.findById(workflow.tenantId(), agent.id())
+                                    .filter(a -> a.supports(task.spec().skill())) : Optional.<AgentCard>empty();
+                            AgentCard next = target.orElseGet(() -> directory.findById(workflow.tenantId(), backup.get().id())
+                                    .filter(a -> a.supports(task.spec().skill()))
+                                    .orElseThrow(() -> new IllegalStateException("backup unavailable")));
+                            if (!next.id().equals(agent.id())) taskFailover.increment();
+                            publish(task, "runtime/" + quotaTrap.runtime() + "/quota.exhausted: "
+                                    + agent.id() + " cooled down for " + cooldown
+                                    + "; migrating with logical PCB to " + next.id());
+                            return attemptOnCore(workflow, task, inputs, next, snapshot, triedAgents);
+                        })
+                                .whenComplete((resumedArtifact, resumedFailure) -> {
+                                    if (resumedFailure == null) {
+                                        outcome.complete(resumedArtifact);
+                                    } else {
+                                        outcome.completeExceptionally(resumedFailure);
+                                    }
+                                });
+                        return null;
+                    }
+                }
+            }
+
+            fail(workflow, task, rootMessage(failure));
+            outcome.completeExceptionally(new CompletionException(cause));
+            return null;
+        }).exceptionally(callbackError -> {
+            outcome.completeExceptionally(callbackError);
+            return null;
+        });
+        return outcome;
+    }
+
+    private Optional<AgentCard> selectNextCore(Workflow workflow, AgentTask task, Set<String> triedAgents) {
+        String tenantId = workflow.tenantId();
+        String skill = task.spec().skill();
+        String preferredAgentId = blankToNull(task.spec().metadata().get("agentId"));
+
+        if (preferredAgentId != null && !triedAgents.contains(preferredAgentId)) {
+            Optional<AgentCard> preferred = directory.findById(tenantId, preferredAgentId)
+                    .filter(candidate -> candidate.supports(skill));
+            if (preferred.isPresent()) {
+                return preferred;
+            }
+            if (!failoverEnabled(task)) {
+                return Optional.empty();
+            }
+            triedAgents.add(preferredAgentId);
+            if (directory.isCoolingDown(tenantId, preferredAgentId)) {
+                publish(task, "primary agent " + preferredAgentId + " in quota cooldown; selecting fallback core");
+            }
+        }
+
+        for (String fallbackId : fallbackAgentIds(task)) {
+            if (!triedAgents.contains(fallbackId)) {
+                Optional<AgentCard> fallback = directory.findById(tenantId, fallbackId)
+                        .filter(candidate -> candidate.supports(skill));
+                if (fallback.isPresent()) {
+                    return fallback;
+                }
+                triedAgents.add(fallbackId);
+            }
+        }
+
+        if (dynamicFailoverAllowed(task, preferredAgentId)) {
+            if (schedulerSlots > 0) {
+                return directory.list(tenantId).stream()
+                        .filter(a -> a.supports(skill) && !triedAgents.contains(a.id()))
+                        .filter(a -> !directory.isCoolingDown(tenantId, a.id()))
+                        .min(java.util.Comparator.<AgentCard>comparingLong(a ->
+                                AdaptiveScheduler.cost(workflow, task, a, false)).thenComparingInt(AgentCard::load).thenComparing(AgentCard::id));
+            }
+            return directory.selectExcluding(tenantId, skill, triedAgents);
+        }
+        return Optional.empty();
+    }
+
+    private boolean failoverEnabled(AgentTask task) {
+        String flag = blankToNull(task.spec().metadata().get("failover"));
+        if ("false".equalsIgnoreCase(flag) || "none".equalsIgnoreCase(flag)) {
+            return false;
+        }
+        if ("auto".equalsIgnoreCase(flag) || "true".equalsIgnoreCase(flag)) {
+            return true;
+        }
+        return !fallbackAgentIds(task).isEmpty() || blankToNull(task.spec().metadata().get("agentId")) == null;
+    }
+
+    private boolean dynamicFailoverAllowed(AgentTask task, String preferredAgentId) {
+        if (preferredAgentId == null) {
+            return true;
+        }
+        String flag = blankToNull(task.spec().metadata().get("failover"));
+        return "auto".equalsIgnoreCase(flag) || "true".equalsIgnoreCase(flag);
+    }
+
+    private List<String> fallbackAgentIds(AgentTask task) {
+        String raw = blankToNull(task.spec().metadata().get("fallbackAgents"));
+        if (raw == null) {
+            return List.of();
+        }
+        Set<String> ordered = new LinkedHashSet<>();
+        Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .forEach(ordered::add);
+        return List.copyOf(ordered);
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void fail(Workflow workflow, AgentTask task, String message) {
@@ -395,6 +673,15 @@ public class WorkflowOrchestrator {
             return TaskState.CANCELED;
         }
         return TaskState.COMPLETED;
+    }
+
+    private Throwable rootCause(Throwable failure) {
+        Throwable current = failure;
+        while ((current instanceof CompletionException || current instanceof java.util.concurrent.ExecutionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     private String rootMessage(Throwable failure) {

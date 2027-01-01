@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentlink.application.AgentRuntimeAdapter;
 import io.agentlink.domain.AgentCard;
 import io.agentlink.domain.Artifact;
+import io.agentlink.domain.HandoffSnapshot;
 import io.agentlink.domain.RuntimeEvent;
 import io.agentlink.domain.TaskNodeSpec;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -75,11 +76,34 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
             List<Artifact> inputs,
             Consumer<RuntimeEvent> eventSink
     ) {
+        return invoke(agent, taskId, task, inputs, null, eventSink);
+    }
+
+    @Override
+    public CompletionStage<Artifact> invoke(
+            AgentCard agent,
+            String taskId,
+            TaskNodeSpec task,
+            List<Artifact> inputs,
+            HandoffSnapshot handoff,
+            Consumer<RuntimeEvent> eventSink
+    ) {
         String prompt = task.instruction();
         if (!inputs.isEmpty()) {
             prompt += "\n\nUpstream artifacts:\n" + inputs.stream()
                     .map(artifact -> "--- " + artifact.name() + " ---\n" + artifact.content())
                     .collect(Collectors.joining("\n\n"));
+        }
+        if (handoff != null) {
+            prompt += "\n\n" + handoff.toPromptSection();
+        }
+
+        Map<String, String> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("agentlinkTaskId", taskId);
+        metadata.put("agentlinkNodeId", task.nodeId());
+        if (handoff != null) {
+            metadata.put("handoffFrom", handoff.previousAgentId());
+            metadata.put("handoffReason", handoff.interruptionReason());
         }
 
         Map<String, Object> requestBody = Map.of(
@@ -89,7 +113,7 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
                         "parts", List.of(Map.of("text", prompt))
                 ),
                 "configuration", Map.of("returnImmediately", false),
-                "metadata", Map.of("agentlinkTaskId", taskId, "agentlinkNodeId", task.nodeId())
+                "metadata", Map.copyOf(metadata)
         );
 
         boolean streaming = agent.streaming();
@@ -113,12 +137,12 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
         eventSink.accept(RuntimeEvent.of(runtime(), "request.started", request.uri().toString()));
         if (streaming) {
             CompletionStage<Artifact> result = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofLines())
-                    .thenApply(response -> parseStream(agent, taskId, task, response, eventSink));
+                    .thenApply(response -> parseStream(agent, taskId, task, handoff, response, eventSink));
             result.whenComplete((ignored, failure) -> activeRemoteTasks.remove(taskId));
             return result;
         }
         CompletionStage<Artifact> result = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                .thenApply(response -> parseResponse(agent, taskId, task, response, eventSink));
+                .thenApply(response -> parseResponse(agent, taskId, task, handoff, response, eventSink));
         result.whenComplete((ignored, failure) -> activeRemoteTasks.remove(taskId));
         return result;
     }
@@ -148,9 +172,13 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
             AgentCard agent,
             String taskId,
             TaskNodeSpec task,
+            HandoffSnapshot handoff,
             HttpResponse<Stream<String>> response,
             Consumer<RuntimeEvent> eventSink
     ) {
+        if (response.statusCode() == 429) {
+            throw quotaExhaustedFromHttp(response, "A2A stream returned HTTP 429");
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new AgentProcessException(runtime(), "A2A stream returned HTTP " + response.statusCode(), null);
         }
@@ -177,7 +205,7 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
         if (payload == null) {
             throw new AgentProcessException(runtime(), "A2A stream completed without a Task event", null);
         }
-        return artifactFromPayload(agent, taskId, task, payload, eventSink);
+        return artifactFromPayload(agent, taskId, task, handoff, payload, eventSink);
     }
 
     private void dispatchStreamEvent(
@@ -230,25 +258,40 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
             AgentCard agent,
             String taskId,
             TaskNodeSpec task,
+            HandoffSnapshot handoff,
             HttpResponse<String> response,
             Consumer<RuntimeEvent> eventSink
     ) {
+        if (response.statusCode() == 429) {
+            throw quotaExhaustedFromHttp(response, "A2A endpoint returned HTTP 429");
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (QuotaSignalClassifier.isQuotaSignal(response.body())) {
+                throw quotaExhaustedFromHttp(response, "A2A endpoint reported quota exhaustion");
+            }
             throw new AgentProcessException(runtime(), "A2A endpoint returned HTTP " + response.statusCode(), null);
         }
         try {
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode payload = root.has("result") ? root.path("result") : root;
-            return artifactFromPayload(agent, taskId, task, payload, eventSink);
+            return artifactFromPayload(agent, taskId, task, handoff, payload, eventSink);
         } catch (Exception failure) {
             throw new AgentProcessException(runtime(), "invalid A2A response", failure);
         }
+    }
+
+    private AgentQuotaExhaustedException quotaExhaustedFromHttp(HttpResponse<?> response, String message) {
+        Duration retryAfter = response.headers().firstValue("Retry-After")
+                .flatMap(QuotaSignalClassifier::parseHttpRetryAfterHeader)
+                .orElse(null);
+        return new AgentQuotaExhaustedException(runtime(), message, retryAfter, List.of(), null);
     }
 
     private Artifact artifactFromPayload(
             AgentCard agent,
             String taskId,
             TaskNodeSpec task,
+            HandoffSnapshot handoff,
             JsonNode payload,
             Consumer<RuntimeEvent> eventSink
     ) {
@@ -258,9 +301,17 @@ public class A2aHttpRuntimeAdapter implements AgentRuntimeAdapter {
                 runtime(), "response.completed", "remote A2A task completed",
                 remoteTaskId.isBlank() ? Map.of() : Map.of("remoteTaskId", remoteTaskId), Instant.now()
         ));
+        Map<String, String> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("agentId", agent.id());
+        metadata.put("runtime", runtime());
+        metadata.put("remoteTaskId", remoteTaskId);
+        if (handoff != null) {
+            metadata.put("handoffFrom", handoff.previousAgentId());
+            metadata.put("handoffReason", handoff.interruptionReason());
+        }
         return new Artifact(
                 UUID.randomUUID().toString(), taskId, task.nodeId() + "-artifact", "text/markdown", content,
-                Map.of("agentId", agent.id(), "runtime", runtime(), "remoteTaskId", remoteTaskId), Instant.now()
+                Map.copyOf(metadata), Instant.now()
         );
     }
 

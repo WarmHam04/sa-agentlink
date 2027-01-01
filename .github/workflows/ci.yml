@@ -25,3 +25,7 @@ jobs:
         run: |
           python3 -m unittest discover -s demo
           python3 demo/run.py
+          python3 demo/handoff_demo.py
+          python3 demo/handoff_demo.py --adaptive
+          python3 demo/short_reset.py
+          python3 demo/benchmark.py
