@@ -25,7 +25,7 @@ def request(url, payload=None):
 
 
 @contextmanager
-def managed_coordinator(workspace: Path, cooldown: str, slots=0, bin_dir=None):
+def managed_coordinator(workspace: Path, cooldown: str, slots=0, bin_dir=None, policy="FULL", timeout="PT10M"):
     jars = list((ROOT / "target").glob("agentlink-*.jar"))
     if len(jars) != 1:
         raise RuntimeError("Build executable jar first with: sh demo/launch.sh (or mvn verify)")
@@ -43,6 +43,8 @@ def managed_coordinator(workspace: Path, cooldown: str, slots=0, bin_dir=None):
         "java", "-jar", str(jars[0]),
         "--server.address=127.0.0.1",
         f"--agentlink.scheduler.slots={slots}",
+        f"--agentlink.runtimes.timeout={timeout}",
+        f"--agentlink.scheduler.policy={policy}",
         "--server.shutdown=immediate",
         f"--server.port={port}",
         "--agentlink.persistence.mode=memory",
