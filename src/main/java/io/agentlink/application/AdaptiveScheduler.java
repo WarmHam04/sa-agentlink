@@ -21,7 +21,7 @@ import java.util.function.Supplier;
 
 /** Per-workflow, non-preemptive list scheduling. Costs are estimates in milliseconds. */
 final class AdaptiveScheduler {
-    enum Policy { FULL, LEAST_LOAD, NO_HISTORY, NO_AFFINITY, NO_RANK, LEGACY }
+    enum Policy { FULL, LEAST_LOAD, NO_HISTORY, NO_AFFINITY, NO_RANK, LEGACY, FACTORY, NO_WIP, NO_DYNAMIC }
 
     private record Job(AgentTask task, Supplier<CompletableFuture<Artifact>> action,
                        CompletableFuture<Artifact> result) {}
@@ -109,6 +109,11 @@ final class AdaptiveScheduler {
         return files.isEmpty() || policy == Policy.LEGACY ? direct : (direct + similarity) / 2;
     }
 
+    static String profile(AgentTask task, AgentCard agent) {
+        String runtime = agent.endpoint().replace("process://", "");
+        return task.spec().skill() + "/" + task.spec().metadata().getOrDefault("model." + runtime, "default");
+    }
+
     static long cost(Workflow workflow, AgentTask task, AgentCard agent, boolean local,
                      Policy policy, LatencyHistory history) {
         if (policy == Policy.LEAST_LOAD) return agent.load();
@@ -116,6 +121,12 @@ final class AdaptiveScheduler {
         boolean learn = policy != Policy.NO_HISTORY && policy != Policy.LEGACY;
         long duration = learn ? history.predict(workflow.tenantId(), agent.id(), task.spec().skill(), fallback) : fallback;
         if (learn) duration = estimate(task, "calibratedMs." + agent.id(), duration);
+        if (policy == Policy.FACTORY || policy == Policy.NO_WIP || policy == Policy.NO_DYNAMIC) {
+            duration = estimate(task, "calibratedMs." + agent.id(), fallback);
+            if (policy != Policy.NO_DYNAMIC) {
+                duration = history.adaptive(workflow.tenantId(), agent.id(), profile(task, agent), duration);
+            }
+        }
         duration = estimate(task, "estimateMs." + agent.id(), duration);
         long queue = duration * agent.load() / 100;
         long restore = local ? 0 : estimate(task, "restoreMs", 5000)

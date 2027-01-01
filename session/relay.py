@@ -91,9 +91,12 @@ def eligible(name):
             and (p.suffix.lower() in SOURCE or p.name in {"Makefile", "Dockerfile"}))
 
 
-def snapshot(repo, dest):
+def snapshot(repo, dest, objects=None):
     repo = repo.resolve()
-    dest.mkdir()
+    manifest = {}
+    written = 0
+    if objects is None:
+        dest.mkdir()
     names = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     total, count = 0, 0
     for name in sorted(set(os.fsdecode(names).split("\0"))):
@@ -116,34 +119,78 @@ def snapshot(repo, dest):
         total += len(raw)
         if total > 32_000_000:
             raise ValueError("snapshot too large")
-        target = dest / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(raw)
+        if objects is None:
+            target = dest / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+            written += len(raw)
+        else:
+            digest = hashlib.sha256(raw).hexdigest()
+            manifest[name] = digest
+            target = objects / digest
+            if not target.exists():
+                temp = objects / "pending"
+                temp.write_bytes(raw)
+                temp.replace(target)
+                written += len(raw)
         count += 1
     if not count:
         raise ValueError("empty snapshot")
     changed = git(repo, "status", "--porcelain", "-uall").decode(errors="replace").splitlines()
-    return {"head": git(repo, "rev-parse", "HEAD").decode().strip(), "files": count,
+    info = {"source_bytes": total, "written_bytes": written}
+    if objects is not None:
+        info["manifest"] = manifest
+    return {**info, "head": git(repo, "rev-parse", "HEAD").decode().strip(), "files": count,
             "changes": [clean(x) for x in changed if eligible(x[3:])][:60]}
 
 
 def refresh(config, home):
-    """Publish a complete checkpoint for background jobs without Documents access."""
-    import tempfile
+    """Publish one atomic manifest and retain the previous generation under the same lock."""
     with (home / "checkpoint.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        with tempfile.TemporaryDirectory(dir=home) as tmp:
-            staging = Path(tmp) / "checkpoint"
-            staging.mkdir()
-            index = {}
-            for name, spec in config["repositories"].items():
-                info = snapshot(Path(spec["path"]), staging / name)
-                index[name] = dict(info, captured=time.time(), path=spec["path"])
-            write(staging / "index.json", index)
-            current = home / "checkpoint"
-            if current.exists():
-                current.rename(Path(tmp) / "old")
-            staging.rename(current)
+        base = home / "checkpoint"
+        objects = base / "objects"
+        objects.mkdir(parents=True, exist_ok=True)
+        index = base / "index.json"
+        previous = json.loads(index.read_text()) if index.exists() else {}
+        current = {}
+        for name, spec in config["repositories"].items():
+            info = snapshot(Path(spec["path"]), None, objects)
+            old = previous.get(name, {})
+            prior = old.get("manifest", {}) if old.get("path") == spec["path"] else {}
+            files = info["manifest"]
+            changed = sorted(k for k in files if files[k] != prior.get(k))
+            current[name] = dict(info, captured=time.time(), path=spec["path"],
+                                 updated=changed, deleted=sorted(prior.keys() - files.keys()))
+        backup = base / "previous.json"
+        if any(v["updated"] or v["deleted"] for v in current.values()):
+            write(backup, {k:v for k,v in previous.items() if "manifest" in v})
+        write(index, current)
+        old = json.loads(backup.read_text()) if backup.exists() else {}
+        keep = {digest for group in (old, current) for v in group.values()
+                for digest in v["manifest"].values()}
+        for obj in objects.iterdir():
+            if re.fullmatch("[0-9a-f]{64}", obj.name) and obj.name not in keep:
+                obj.unlink()
+        return current
+
+
+def restore_manifest(base, info, dest):
+    """Reconstruct into a fresh directory. Never overlay partial or changed work."""
+    dest.mkdir()
+    try:
+        for name, digest in info["manifest"].items():
+            if not eligible(name) or not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError("invalid checkpoint entry")
+            raw = (base / "objects" / digest).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError("checkpoint content mismatch")
+            target = dest / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+    except Exception:
+        shutil.rmtree(dest)
+        raise
 
 
 def materialize(home, repo, dest):
@@ -158,7 +205,13 @@ def materialize(home, repo, dest):
             info = json.loads((base / "index.json").read_text())[dest.name]
             if info.pop("path") != str(repo):
                 raise ValueError("checkpoint repository mismatch")
-            shutil.copytree(base / dest.name, dest)
+            if "manifest" in info:
+                restore_manifest(base, info, dest)
+                info.pop("manifest")
+                for key in ("updated", "deleted"):
+                    info[key] = [clean(x) for x in info[key][:30]]
+            else:
+                shutil.copytree(base / dest.name, dest)
             return dict(info, source="checkpoint", age_seconds=int(time.time() - info["captured"]))
 
 

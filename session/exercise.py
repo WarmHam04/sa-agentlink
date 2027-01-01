@@ -56,6 +56,9 @@ def exercise(live, launchd=False):
         root = Path(tmp).resolve()
         config, log, repo = fixture(root)
         source = repo / "flags.py"
+        if launchd:
+            (repo / "contract.md").write_text("Only change the two named flags.")
+            refresh(config, root)
         start = time.monotonic()
         if live:
             config["agy"] = shutil.which("agy")
@@ -91,7 +94,13 @@ def exercise(live, launchd=False):
         git(repo, "apply", "-p2", "--check", str(run / "changes.patch"))
         git(repo, "apply", "-p2", str(run / "changes.patch"))
         require(source.read_text() == half.replace("False", "True"), "patch mismatch")
-        return {"launchd_checkpoint": launchd, "mode": "real-codex-and-agy" if live else "offline",
+        stats = {}
+        if launchd:
+            snap = json.loads((root / "checkpoint/index.json").read_text())["project"]
+            require(snap["updated"] == ["flags.py"] and snap["written_bytes"] < snap["source_bytes"],
+                    "expected one changed file")
+            stats = {key:snap[key] for key in ("updated","written_bytes","source_bytes")}
+        return {**stats, "launchd_checkpoint": launchd, "mode": "real-codex-and-agy" if live else "offline",
                 "desktop_events": "fixture with injected terminal usage_limit_exceeded after first edit",
                 "partial_edit_preserved": True, "remaining_edit_verified": True,
                 "source_isolated": True, "duplicate_suppressed": True, "patch_applied_in_fixture": True,

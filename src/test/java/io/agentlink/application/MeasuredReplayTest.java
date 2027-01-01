@@ -18,7 +18,7 @@ import static org.mockito.Mockito.mock;
 /** Discrete-event replay through the same orchestrator. No model calls or sleeps. */
 class MeasuredReplayTest {
     record Row(int index, String task, String agent, String split, long ms, String state, boolean passed) {}
-    record Event(long end, String node, CompletableFuture<Artifact> future) {}
+    record Event(long end, String node, String agent, CompletableFuture<Artifact> future) {}
     record Sample(int seed, String policy, long ms, int passed, String route) {}
     static final List<String> AGENTS = List.of("codex-cli", "agy-cli");
 
@@ -43,15 +43,28 @@ class MeasuredReplayTest {
         }
         var samples = new ArrayList<Sample>();
         for (int seed = 0; seed < 100; seed++) {
-            for (var policy : AdaptiveScheduler.Policy.values()) {
-                samples.add(replay(data, calibration, seed, policy));
+            for (var policy : java.util.EnumSet.range(AdaptiveScheduler.Policy.FULL, AdaptiveScheduler.Policy.LEGACY)) {
+                samples.add(replay(data, calibration, seed, policy, -1));
             }
         }
         mapper.writerWithDefaultPrettyPrinter().writeValue(Path.of("target/replay.json").toFile(), samples);
+        // The archived baseline above retains its original calibration. For this separate
+        // sensitivity sweep the scheduler learns elapsed times from the virtual clock.
+        var sweep = new LinkedHashMap<Integer,List<Sample>>();
+        for (int penalty : List.of(0, 50, 100)) {
+            var group = new ArrayList<Sample>();
+            for (int seed = 0; seed < 100; seed++) {
+                for (String name : List.of("FACTORY", "NO_WIP", "NO_DYNAMIC", "FULL", "LEAST_LOAD")) {
+                    group.add(replay(data, calibration, seed, AdaptiveScheduler.Policy.valueOf(name), penalty));
+                }
+            }
+            sweep.put(penalty,group);
+        }
+        mapper.writeValue(Path.of("target/contention.json").toFile(), sweep);
     }
 
     private Sample replay(Map<String, Row> data, Map<String, String> calibration, int seed,
-                          AdaptiveScheduler.Policy policy) {
+                          AdaptiveScheduler.Policy policy, int penaltyPct) {
         var rng = new Random(seed);
         var tasks = new ArrayList<>(List.of(4, 5, 6, 7, 8, 9, 10, 11));
         Collections.shuffle(tasks, rng);
@@ -80,7 +93,10 @@ class MeasuredReplayTest {
             if (row.passed) passed[0]++;
             route.append(task.nodeId()).append(agent.id().charAt(0));
             var future = new CompletableFuture<Artifact>();
-            events.add(new Event(clock[0] + row.ms, task.nodeId(), future));
+            // Only the new arrival pays an assumed slowdown when its runtime is already busy.
+            boolean busy = events.stream().anyMatch(e -> e.agent.equals(agent.id()));
+            long delay = busy && penaltyPct > 0 ? row.ms * penaltyPct / 100 : 0;
+            events.add(new Event(clock[0] + row.ms + delay, task.nodeId(), agent.id(), future));
             return future;
         };
         var service = new WorkflowOrchestrator(directory, invoker, new InMemoryWorkflowStore(),
@@ -89,6 +105,7 @@ class MeasuredReplayTest {
                 mock(TenantControlPlane.class), "node", Duration.ofMinutes(1));
         service.schedulerSlots = 2;
         service.policy = policy;
+        if (penaltyPct >= 0) service.schedulerClock = () -> clock[0] * 1_000_000L;
         service.create(new CreateWorkflowCommand("trial", "replay", nodes));
         while (!events.isEmpty()) {
             assertThat(events.size()).isLessThanOrEqualTo(2);
