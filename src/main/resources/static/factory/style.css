@@ -1,0 +1,79 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f3f6f8; color:#162944; font:14px/1.5 system-ui,"PingFang SC",sans-serif }
+header { background:#102039; color:white }
+.wrap { width:min(1300px,94%); margin:auto }
+header div,nav,.logo,.bar,.heading,.controls,.row { display:flex; align-items:center; justify-content:space-between; gap:12px }
+header div { height:72px }
+.logo { font-size:23px; letter-spacing:-1px }
+nav { height:100%; margin-right:auto; margin-left:5vw }
+button,input,select { font:inherit; color:inherit; border-radius:8px; border:1px solid #d7dfe7; background:white; padding:9px 15px; min-width:0 }
+button { font-weight:600; cursor:pointer }
+button:hover,select:hover { border-color:#00a69e; color:#038880 }
+nav button { color:#bbcadb; border:none; border-radius:0; background:none; height:100% }
+nav button.on { color:#45e9d3; box-shadow:inset 0 -3px }
+small,strong,time,#stamp,#end { font:600 12px ui-monospace,monospace; color:#64788e }
+header small { color:#54e3c8; letter-spacing:2px }
+strong { color:#007e7c; letter-spacing:1.8px }
+h1 { font-size:30px; margin:3px 0 0; letter-spacing:-.6px }
+.heading { margin:27px 0 20px }
+.controls { margin-bottom:16px }
+#modes { background:#e4eaf0; border-radius:10px; padding:4px }
+#modes button { border:none; background:none; color:#526780; padding:7px 18px }
+#modes .on { background:white; color:#142b46; box-shadow:0 2px 4px #13324f18 }
+#play { background:#047f78; color:white; border-color:transparent; min-width:125px }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) 312px; gap:18px; margin-bottom:18px }
+article,aside { background:white; border:1px solid #dce3e9; border-radius:15px; overflow:hidden; box-shadow:0 3px 7px #13234904 }
+article { display:flex; flex-direction:column }
+.bar { height:54px; padding:0 22px }
+.bar b,aside>b { font-size:16px }
+#count { color:#047d76; font-weight:600 }
+.floor { flex:1; background:radial-gradient(#cfdae5 .85px,transparent 1px) 0 0/16px 16px,#f7fafc; display:grid; align-items:center; overflow:auto; border-block:1px solid #e3eaf0 }
+svg { display:block }
+#map { width:100%; min-width:680px }
+.station { cursor:pointer; outline:none }
+.station:hover rect.card,.station:focus-visible rect.card { stroke:#059d91; stroke-width:2 }
+input[type=range] { flex:1; padding:0; accent-color:#048e81; cursor:pointer }
+aside { padding:20px }
+aside h2 { margin:10px 0 3px; font-size:21px }
+p,footer { color:#5a6e83; font-size:13px; line-height:1.7; margin:6px 0 12px }
+label { display:block; font-size:13px; color:#476079; margin:12px 0 5px }
+aside input,aside select,aside button { width:100%; padding:8px 10px }
+aside button { margin-top:14px }
+#limit { color:#ba5114; background:#fff7ee; border-color:#ffddc2 }
+button:disabled { opacity:.5; cursor:default }
+.track { height:5px; background:#edf1f6; border-radius:8px; overflow:hidden; margin:6px 0 12px }
+.track div { height:100%; background:#3579e4 }
+.row { font-size:13px }
+.divider { margin:18px 0; border-top:1px solid #e3e9ef }
+#log { height:190px; overflow:auto; padding:0 22px 14px }
+#log div { display:grid; grid-template-columns:68px 1fr; align-items:center; border-top:1px solid #eef1f5; padding:11px 0; font-size:13px; overflow-wrap:anywhere }
+#summary b { display:block; margin-bottom:12px }
+footer { margin-bottom:40px }
+#summary .track { margin-bottom:7px }
+@media(max-width:990px) { .grid { grid-template-columns:1fr }
+header small { display:none }
+nav { margin:0 }
+#map { min-width:0 }
+.controls { flex-wrap:wrap }
+}
+@media(max-width:560px) { header div,nav,.logo { gap:4px }
+nav button { padding:6px; font-size:13px }
+.logo { font-size:19px }
+h1 { font-size:22px }
+strong { font-size:10px }
+.heading button { padding:7px }
+.bar { padding:0 12px }
+.bar b { font-size:14px }
+#count { font-size:12px }
+#modes button { padding:7px 12px }
+.floor { display:block }
+#map { min-width:0 }
+.wrap { width:95% }
+}
+@media(max-width:600px) { .controls>div:last-child { display:flex; width:100%; gap:4px }
+.controls>div:last-child>* { flex:auto; padding:8px 5px }
+#play { min-width:90px }
+.floor { display:grid }
+#map { min-width:0 }
+.grid { grid-template-columns:minmax(0,1fr) }
+}

@@ -1,0 +1,1106 @@
+{
+  "mode": "simulation",
+  "revisions": {
+    "mahmoud/boltons": "d31d821d56c8f7756af9c30a864077f2e5855321",
+    "more-itertools/more-itertools": "a49d0c5db3087f8788b0c0c9cf11769e1240850d",
+    "pallets/click": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "pallets/werkzeug": "8c997aa1b7b7ebdf837be46896f26e1ac5d57ef9"
+  },
+  "rows": [
+    {
+      "policy": "FACTORY",
+      "block": 0,
+      "ms": 848,
+      "tasks": {
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 706,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 814,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 745,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 848,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          6,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          6,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          11,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          11,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          706,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          707,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=41224 inFlight=0"
+        ],
+        [
+          745,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          747,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=37199 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "FULL",
+      "block": 0,
+      "ms": 843,
+      "tasks": {
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 843,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 740,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 804,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 698,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          3,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          4,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          6,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=1"
+        ],
+        [
+          6,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          699,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          700,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=1"
+        ],
+        [
+          741,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          743,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=1"
+        ]
+      ]
+    },
+    {
+      "policy": "LEAST_LOAD",
+      "block": 0,
+      "ms": 423,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 319,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 179,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 179,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 423,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          3,
+          "a",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          3,
+          "b",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          6,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=1"
+        ],
+        [
+          6,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          179,
+          "seed",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          180,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          319,
+          "child",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          320,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_WIP",
+      "block": 0,
+      "ms": 311,
+      "tasks": {
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 269,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 214,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 311,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 172,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          3,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          3,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          7,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          7,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=1"
+        ],
+        [
+          172,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          173,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=37199 inFlight=1"
+        ],
+        [
+          214,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          216,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=29686 inFlight=1"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_DYNAMIC",
+      "block": 0,
+      "ms": 320,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 222,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 320,
+          "passed": true
+        },
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 181,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 277,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          2,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          2,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          4,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          4,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          181,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          181,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          222,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          223,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_DYNAMIC",
+      "block": 1,
+      "ms": 583,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 484,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 583,
+          "passed": true
+        },
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 445,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 555,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          0,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          445,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          446,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          484,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          485,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_WIP",
+      "block": 1,
+      "ms": 581,
+      "tasks": {
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 554,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 480,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 581,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 444,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          1,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=19510 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=19510 inFlight=1"
+        ],
+        [
+          444,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          445,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=16124 inFlight=1"
+        ],
+        [
+          481,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          481,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=13528 inFlight=1"
+        ]
+      ]
+    },
+    {
+      "policy": "LEAST_LOAD",
+      "block": 1,
+      "ms": 412,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 312,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 170,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 170,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 412,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          0,
+          "b",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          1,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=1"
+        ],
+        [
+          170,
+          "seed",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          171,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          312,
+          "child",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          313,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "FULL",
+      "block": 1,
+      "ms": 306,
+      "tasks": {
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 306,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 208,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 276,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 170,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          1,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=5475 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=5475 inFlight=1"
+        ],
+        [
+          170,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          171,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=5201 inFlight=1"
+        ],
+        [
+          209,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          210,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=5224 inFlight=1"
+        ]
+      ]
+    },
+    {
+      "policy": "FACTORY",
+      "block": 1,
+      "ms": 313,
+      "tasks": {
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 173,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 275,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 214,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 313,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          0,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=29686 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=32772 inFlight=0"
+        ],
+        [
+          173,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          174,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=26292 inFlight=0"
+        ],
+        [
+          214,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          215,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=23926 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "LEAST_LOAD",
+      "block": 2,
+      "ms": 681,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 581,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 432,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 433,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 681,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          0,
+          "b",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          1,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=1"
+        ],
+        [
+          433,
+          "seed",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          433,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ],
+        [
+          582,
+          "child",
+          "scheduler/dispatch rankMs=0"
+        ],
+        [
+          582,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 loadPct=20 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_DYNAMIC",
+      "block": 2,
+      "ms": 567,
+      "tasks": {
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 468,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 567,
+          "passed": true
+        },
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 432,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 541,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          1,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          433,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          433,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=52250 inFlight=0"
+        ],
+        [
+          469,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          469,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=47000 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "FULL",
+      "block": 2,
+      "ms": 319,
+      "tasks": {
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 319,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 219,
+          "passed": true
+        },
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 281,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 185,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=5163 inFlight=0"
+        ],
+        [
+          1,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=5163 inFlight=1"
+        ],
+        [
+          185,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          185,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=5201 inFlight=1"
+        ],
+        [
+          219,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          220,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=5211 inFlight=1"
+        ]
+      ]
+    },
+    {
+      "policy": "FACTORY",
+      "block": 2,
+      "ms": 319,
+      "tasks": {
+        "a": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 180,
+          "passed": true
+        },
+        "b": {
+          "agent": "agy-cli",
+          "state": "COMPLETED",
+          "end": 277,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 219,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 319,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          0,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=19510 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select agy-cli affinityPct=0 costMs=21324 inFlight=0"
+        ],
+        [
+          180,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          180,
+          "b",
+          "scheduler/select agy-cli affinityPct=0 costMs=17514 inFlight=0"
+        ],
+        [
+          219,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          220,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=16124 inFlight=0"
+        ]
+      ]
+    },
+    {
+      "policy": "NO_WIP",
+      "block": 2,
+      "ms": 313,
+      "tasks": {
+        "b": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 273,
+          "passed": true
+        },
+        "seed": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 213,
+          "passed": true
+        },
+        "child": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 313,
+          "passed": true
+        },
+        "a": {
+          "agent": "codex-cli",
+          "state": "COMPLETED",
+          "end": 169,
+          "passed": true
+        }
+      },
+      "decisions": [
+        [
+          0,
+          "seed",
+          "scheduler/dispatch rankMs=70000"
+        ],
+        [
+          0,
+          "a",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          0,
+          "seed",
+          "scheduler/select codex-cli affinityPct=0 costMs=10013 inFlight=0"
+        ],
+        [
+          1,
+          "a",
+          "scheduler/select codex-cli affinityPct=0 costMs=10013 inFlight=1"
+        ],
+        [
+          169,
+          "b",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          170,
+          "b",
+          "scheduler/select codex-cli affinityPct=0 costMs=8843 inFlight=1"
+        ],
+        [
+          213,
+          "child",
+          "scheduler/dispatch rankMs=35000"
+        ],
+        [
+          214,
+          "child",
+          "scheduler/select codex-cli affinityPct=0 costMs=7946 inFlight=1"
+        ]
+      ]
+    }
+  ]
+}

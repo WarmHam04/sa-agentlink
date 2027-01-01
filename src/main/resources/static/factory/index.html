@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentLink · 协作工厂</title>
+<link rel="stylesheet" href="style.css">
+<header>
+<div class="wrap"><b class="logo">
+<svg width="34" height="34" viewBox="0 0 36 36"><path fill="#16dad1" d="M0 30 15 4h7L7 30zm12 0L24 9l12 21H25l-4-7-4 7Z"/></svg> AgentLink</b>
+<nav>
+<button id="sim" class="on">协作工厂</button>
+<button id="live">实机复盘</button></nav><small>●　LOCAL LAB</small></div></header>
+<main class="wrap">
+<section class="heading">
+<div><strong id="kicker">01　/　FACTORY SIMULATOR</strong><h1 id="title">智能体协作产线</h1></div>
+<button id="export">↓　导出工作流</button></section>
+<div class="controls">
+<div id="modes">
+<button>同构分工</button>
+<button>异构协作</button>
+<button>限额接管</button></div>
+<div id="runs" hidden>
+<select id="policy" aria-label="策略"></select> <select id="round" aria-label="轮次"><option>第 1 组</option><option>第 2 组</option><option>第 3 组</option></select></div>
+<div>
+<select id="wip" aria-label="在制任务上限"><option value="1">并发 1</option><option selected value="2">并发 2</option><option value="3">并发 3</option></select> <button id="reset">↺　重置</button> <button id="step">单步</button> <button id="play">▶　开始模拟</button></div></div>
+<div class="grid">
+<article>
+<div class="bar"><b id="line"></b><span id="count"></span></div>
+<div class="floor">
+<svg id="map" viewBox="0 0 900 440" role="group" aria-label="点击工位查看配置"></svg></div>
+<div class="bar progress"><span id="stamp"></span>
+<input id="seek" aria-label="时间轴" type="range" min="0" value="0"><span id="end"></span></div></article>
+<aside id="side"></aside></div>
+<div class="grid bottom">
+<article>
+<div class="bar"><b>调度事件</b><small id="tag"></small></div>
+<div id="log" aria-live="polite"></div></article>
+<aside id="summary"></aside></div>
+<footer id="note"></footer></main>
+<script src="data.js"></script>
+<script src="app.js"></script></html>
